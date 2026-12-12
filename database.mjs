@@ -2,6 +2,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {mkdirSync,readFileSync,readdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {catalog,starter} from './src/catalog.js'
+import {tonics,autoSettings} from './src/field.js'
 import {nests,deposits} from './src/world.js'
 
 export function openWorld(directory=process.env.REO_DATA||'data'){
@@ -11,14 +12,19 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
     PRAGMA journal_mode=WAL;
     PRAGMA foreign_keys=ON;
     PRAGMA busy_timeout=3000;
+    CREATE TABLE IF NOT EXISTS maps(id INTEGER PRIMARY KEY,name TEXT UNIQUE);
     CREATE TABLE IF NOT EXISTS zones(id INTEGER PRIMARY KEY,name TEXT UNIQUE,terrain TEXT,level INTEGER);
     CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY,name TEXT UNIQUE,description TEXT,stat TEXT,value REAL,slot TEXT);
     CREATE TABLE IF NOT EXISTS skills(id INTEGER PRIMARY KEY,name TEXT UNIQUE,base INTEGER,growth INTEGER,scaling INTEGER,cooldown REAL CHECK(cooldown>0),stat TEXT,max_rank INTEGER);
     CREATE TABLE IF NOT EXISTS quests(id INTEGER PRIMARY KEY,name TEXT,objective TEXT,goal INTEGER CHECK(goal>0),xp INTEGER,field TEXT);
     CREATE TABLE IF NOT EXISTS monsters(id INTEGER PRIMARY KEY,name TEXT,zone INTEGER REFERENCES zones(id),species INTEGER,elite INTEGER CHECK(elite IN(0,1)),level INTEGER,hp INTEGER CHECK(hp>0),attack INTEGER,xp INTEGER,respawn REAL,drop_id INTEGER REFERENCES items(id),UNIQUE(species,elite));
+    CREATE TABLE IF NOT EXISTS drops(id INTEGER PRIMARY KEY,monster INTEGER REFERENCES monsters(id),item INTEGER REFERENCES items(id),chance REAL CHECK(chance BETWEEN 0 AND 100),UNIQUE(monster,item));
     CREATE TABLE IF NOT EXISTS spawns(id INTEGER PRIMARY KEY,x REAL,z REAL,monster INTEGER REFERENCES monsters(id));
     CREATE TABLE IF NOT EXISTS deposits(id INTEGER PRIMARY KEY,x REAL,z REAL,item INTEGER REFERENCES items(id));
     CREATE TABLE IF NOT EXISTS players(token TEXT PRIMARY KEY,name TEXT,lv INTEGER,xp INTEGER,sp INTEGER,suit INTEGER,skin INTEGER,hairId INTEGER,research INTEGER,kills INTEGER,updated_at TEXT);
+    CREATE TABLE IF NOT EXISTS field_state(player TEXT PRIMARY KEY REFERENCES players(token) ON DELETE CASCADE,skillLevel INTEGER,skillExp INTEGER,tent INTEGER,worldUntil INTEGER,config TEXT,offlineSince INTEGER,party TEXT,guild TEXT);
+    CREATE TABLE IF NOT EXISTS storage(player TEXT REFERENCES players(token) ON DELETE CASCADE,item INTEGER REFERENCES items(id),amount INTEGER CHECK(amount>=0),PRIMARY KEY(player,item));
+    CREATE TABLE IF NOT EXISTS announcements(id INTEGER PRIMARY KEY,channel TEXT CHECK(channel IN ('gm','system','announcement')),message TEXT,created_at INTEGER);
     CREATE TABLE IF NOT EXISTS inventory(player TEXT REFERENCES players(token) ON DELETE CASCADE,item INTEGER REFERENCES items(id),amount INTEGER CHECK(amount>=0),equipped INTEGER,PRIMARY KEY(player,item));
     CREATE TABLE IF NOT EXISTS player_skills(player TEXT REFERENCES players(token) ON DELETE CASCADE,skill INTEGER REFERENCES skills(id),rank INTEGER,PRIMARY KEY(player,skill));
     CREATE TABLE IF NOT EXISTS player_quests(player TEXT REFERENCES players(token) ON DELETE CASCADE,quest INTEGER REFERENCES quests(id),completed INTEGER,PRIMARY KEY(player,quest));
@@ -28,7 +34,15 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
   atomic(()=>{
     for(const field of ['job','haircut','faceId','issued','scandium','yttrium'])if(!columns.includes(field))
       db.exec('ALTER TABLE players ADD COLUMN '+field+' INTEGER NOT NULL DEFAULT 0')
-    db.exec('PRAGMA user_version=2')
+    for(const [table,fields] of Object.entries({monsters:{nocturnal:'INTEGER'},skills:{role:'TEXT',cost:'INTEGER'},items:{category:'TEXT',cooldown:'REAL'}})){
+      const known=db.prepare('PRAGMA table_info('+table+')').all().map(r=>r.name)
+      for(const [key,type] of Object.entries(fields))if(!known.includes(key)){
+        db.exec('ALTER TABLE '+table+' ADD COLUMN '+key+' '+type)
+        const fill=db.prepare('UPDATE '+table+' SET '+key+'=? WHERE id=?')
+        for(const row of catalog[table])fill.run(row[key],row.id)
+      }
+    }
+    db.exec('PRAGMA user_version=4')
   })
   const statement=new Map()
   function sql(q){
@@ -40,7 +54,7 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
     try{fn();db.exec('COMMIT')}catch(err){db.exec('ROLLBACK');throw err}
   }
   const content={}
-  const tables={zones:catalog.zones,items:catalog.items,skills:catalog.skills,quests:catalog.quests,monsters:catalog.monsters,
+  const tables={maps:catalog.maps,zones:catalog.zones,items:catalog.items,skills:catalog.skills,quests:catalog.quests,monsters:catalog.monsters,drops:catalog.drops,
     spawns:nests.map(([x,z,s,e],id)=>({id,x,z,monster:s*2+e})),
     deposits:deposits.map(([x,z],id)=>({id,x,z,item:12}))}
   atomic(()=>{
@@ -63,6 +77,9 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
       for(const id of p.owned??Array.from({length:11},(_,i)=>i))put.run(key,id,1,Number((p.gear??starter).includes(id)))
       put.run(key,12,p.stone,0)
       put.run(key,13,p.cores??0,0)
+      for(const id of tonics)put.run(key,id,p.stock?.[id]??(id===19?2:5),0)
+      for(const [id,n] of Object.entries(p.vault??{}))if(n)sql('INSERT INTO storage VALUES(?,?,?)').run(key,+id,n)
+      sql('INSERT INTO field_state VALUES(?,?,?,?,?,?,?,?,?)').run(key,p.skillLevel??1,p.skillExp??0,p.tent??0,p.worldUntil??0,JSON.stringify(p.config??autoSettings()),p.offlineSince??0,p.party??'',p.guild??'')
       p.ranks.forEach((rank,id)=>sql('INSERT INTO player_skills VALUES(?,?,?)').run(key,id,rank))
       ;(p.cleared??[p.research,0,0]).forEach((count,id)=>sql('INSERT INTO player_quests VALUES(?,?,?)').run(key,id,count))
     })
@@ -71,7 +88,10 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
     const player=sql('SELECT name,lv,xp,sp,suit,skin,hairId,research,kills,job,haircut,faceId,issued,scandium,yttrium FROM players WHERE token=?').get(key)
     if(!player)return {}
     const rows=sql('SELECT * FROM inventory WHERE player=? ORDER BY item').all(key)
-    return {...player,issued:!!player.issued,owned:rows.filter(r=>data.items[r.item]?.slot&&r.amount).map(r=>r.item),
+    const field=sql('SELECT skillLevel,skillExp,tent,worldUntil,config,offlineSince,party,guild FROM field_state WHERE player=?').get(key)
+    const vault=Object.fromEntries(sql('SELECT item,amount FROM storage WHERE player=?').all(key).map(r=>[r.item,r.amount]))
+    const stock=Object.fromEntries(rows.filter(r=>tonics.includes(r.item)).map(r=>[r.item,r.amount]))
+    return {...player,...field,config:field?JSON.parse(field.config):null,stock,vault,issued:!!player.issued,owned:rows.filter(r=>data.items[r.item]?.slot&&r.amount).map(r=>r.item),
       gear:rows.filter(r=>r.equipped).map(r=>r.item),stone:rows.find(r=>r.item===12)?.amount??0,cores:rows.find(r=>r.item===13)?.amount??0,
       ranks:sql('SELECT rank FROM player_skills WHERE player=? ORDER BY skill').all(key).map(r=>r.rank),
       cleared:sql('SELECT completed FROM player_quests WHERE player=? ORDER BY quest').all(key).map(r=>r.completed)}
@@ -81,5 +101,11 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
     const key=file.slice(0,-5)
     if(!exists(key))save(key,JSON.parse(readFileSync(join(directory,file),'utf8')))
   }
-  return {data,exists,read,save,close:()=>db.close()}
+  let lastAnnouncement=sql('SELECT COALESCE(MAX(id),0) AS id FROM announcements').get().id
+  function announcements(){
+    const rows=sql('SELECT id,channel,message AS text FROM announcements WHERE id>? ORDER BY id').all(lastAnnouncement)
+    if(rows.length)lastAnnouncement=rows.at(-1).id
+    return rows.map(({channel,text})=>({kind:'chat',channel,text}))
+  }
+  return {data,exists,read,save,announcements,close:()=>db.close()}
 }

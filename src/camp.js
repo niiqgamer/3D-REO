@@ -3,15 +3,16 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {loft,box,orb,tint} from './forms.js'
 import {shadow} from './light.js'
 
-let shell
-function habitat(){
+import {tentColors} from './field.js'
+const shells=[]
+function habitat(id){
   const parts=[]
   function piece(g,c,x=0,y=0,z=0,angle=0){
     g.rotateZ(angle).translate(x,y,z)
     tint(g,c)
     parts.push(g.index?g.toNonIndexed():g)
   }
-  const dark='#473c62',trim='#e97a4e',sun='#ffc363',linen='#ffe3be'
+  const dark='#473c62',trim='#e97a4e',sun='#ffc363',linen=id?tentColors[id]:'#ffe3be'
   const dome=loft([[0,1.48],[.17,1.51],[.71,1.392],[1.12,1.216],[1.53,.991],[1.947,.668],[2.12,.324],[2.14,.002]],16)
   piece(dome,linen)
   piece(loft([[.02,1.51],[.13,1.544],[.42,1.497],[.51,1.452]],16),dark)
@@ -47,10 +48,14 @@ function habitat(){
 export function camping(actor,p,world,dt,heading){
   if(!actor.camp&&!p.sit)return false
   if(!actor.camp){
-    shell??=habitat()
-    actor.camp=shell.clone()
+    actor.camp=(shells[p.tent]??=habitat(p.tent)).clone()
+    actor.color=p.tent
     world.add(actor.camp)
     actor.fold=0
+  }
+  if(actor.color!==p.tent){
+    actor.color=p.tent
+    actor.camp.children[0].geometry=(shells[p.tent]??=habitat(p.tent)).children[0].geometry
   }
   const camp=actor.camp,mesh=actor.mesh
   const u=actor.fold=T.MathUtils.clamp(actor.fold+dt*(p.sit?.765:-1.42),0,1)

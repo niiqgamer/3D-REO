@@ -1,5 +1,6 @@
 import {catalog,power,bonus,starter,compatible} from './catalog.js'
-import {LAB,north,safe,zoneId,advance,dist,deposits,nests,route} from './world.js'
+import {LAB,safe,zoneId,advance,dist,deposits,nests,route,allowed,portals,mapId} from './world.js'
+import {climate,maxSP,skillXP,tonics,autoSettings,nextSlot,attackScale,lootScale,recoveryKeys,tentColors} from './field.js'
 export const XP=lv=>60+(lv-1)*36
 export const maxHP=lv=>100+(lv-1)*12
 export const cooldown=catalog.skills.map(s=>s.cooldown)
@@ -10,9 +11,10 @@ export const near=(p,arr,range=Infinity)=>arr.reduce((a,b)=>b.hp>0&&dist(p,b)<(a
 const angle=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z)
 const random=(a,b)=>a+Math.random()*(b-a)
 const lookKeys=['suit','skin','hairId','haircut','faceId']
-const initial={scandium:0,yttrium:0,name:'REO',job:0,haircut:0,faceId:0,issued:false,lv:1,xp:0,sp:0,stone:0,research:0,ranks:[1,1,1],suit:0,skin:0,hairId:0,gear:starter,owned:Array.from({length:11},(_,i)=>i),kills:0,cores:0,cleared:[0,0,0]}
+const initial={skillLevel:1,skillExp:0,tent:0,worldUntil:0,party:'',guild:'',config:null,stock:null,vault:null,offlineSince:0,
+  scandium:0,yttrium:0,name:'REO',job:0,haircut:0,faceId:0,issued:false,lv:1,xp:0,sp:0,stone:0,research:0,ranks:[1,1,1],suit:0,skin:0,hairId:0,gear:starter,owned:Array.from({length:11},(_,i)=>i),kills:0,cores:0,cleared:[0,0,0]}
 export function publicPlayer(p){
-  const {scandium,yttrium,path,dir,task,auto,contrib,moveTTL,...rest}=p
+  const {scandium,yttrium,path,dir,task,auto,contrib,moveTTL,cursor,retaliate,offlineSince,chatAt,searchAt,planAt,...rest}=p
   return rest
 }
 export function savePlayer(p){
@@ -20,35 +22,51 @@ export function savePlayer(p){
   for(const key of Object.keys(initial))data[key]=p[key]
   return data
 }
-export function createGame(db=catalog){
+export function createGame(db=catalog,clock=Date.now,idle=false){
+  let sky=climate(clock()),elapsed=0
   const players=new Map()
   const enemies=(db.nests??nests).map(([x,z,species,elite],id)=>{
     const type=species*2+elite,spec=db.monsters[type],max=spec.hp
-    return {id,x,z,max,hp:max,type,species,elite,level:spec.level,respawn:spec.respawn,homeX:x,homeZ:z,yaw:random(-1,1),cool:1,dead:0,hit:0,contributors:new Set(),target:null}
+    return {id,x,z,max,hp:max,type,species,elite,level:spec.level,respawn:spec.respawn,homeX:x,homeZ:z,yaw:random(-1,1),cool:1,dead:0,hit:0,contributors:new Set(),target:null,roam:null,pause:random(.3,3),walking:false}
   })
   const nodes=(db.deposits??deposits).map(([x,z],id)=>({x,z,id,time:0}))
   const events=[]
   function add(id,save={}){
-    const p={...initial,ranks:[1,1,1],...save,id,x:0,z:0,yaw:.22,cd:[0,0,0],pose:'idle',sit:false,action:0,hit:0,
+    const p={...initial,ranks:[1,1,1],...save,id,x:0,z:0,yaw:.22,cd:db.skills.map(()=>0),itemCD:{},area:0,ward:0,boost:0,wardTime:0,boostTime:0,
+      running:false,selected:null,cursor:{active:0,buff:0,item:0},retaliate:null,searchAt:0,planAt:0,pose:'idle',sit:false,action:0,hit:0,
       dead:0,path:[],dir:null,task:null,auto:null,moveTTL:0,walk:0,time:0}
     if(p.name==='PHOENIX')p.name='REO'
     p.owned=[...new Set(p.owned.filter(i=>Number.isInteger(i)&&db.items[i]?.slot))]
     p.gear=[...new Set(p.gear.filter(i=>p.owned.includes(i)&&compatible(i,p.job)))]
     p.cleared=[...p.cleared]
-    p.ranks=[...p.ranks]
+    p.ranks=db.skills.map(s=>p.ranks[s.id]??1)
+    p.config=autoSettings(p.config??{},db)
+    p.stock={17:5,18:5,19:2,...p.stock}
+    p.vault={...p.vault}
+    p.energy=maxSP(p.lv)
     p.hp=maxHP(p.lv)
     players.set(id,p)
     return p
   }
   function emit(p,text,kind='info',x=p.x,z=p.z){
-    events.push({id:p.id,text,kind,x,z})
+    events.push({id:p.id,text,kind,x,z,...(['damage','pulse'].includes(kind)?{area:p.area}:{privateTo:p.id})})
   }
   function grant(p,xp){
     p.xp+=xp
     emit(p,'+'+xp+' XP','xp')
+    const gained=Math.ceil(xp/2)
+    p.skillExp+=gained
+    emit(p,'+'+gained+' Skill EXP','skillxp')
+    while(p.skillExp>=skillXP(p.skillLevel)){
+      p.skillExp-=skillXP(p.skillLevel)
+      p.skillLevel++
+      p.sp++
+      emit(p,'Skill Lv. '+p.skillLevel+'  •  ได้รับ 1 แต้มสกิล','level')
+    }
     while(p.xp>=XP(p.lv)){
       p.xp-=XP(p.lv)
       p.lv++
+      p.energy=maxSP(p.lv)
       p.sp++
       p.hp=maxHP(p.lv)
       emit(p,'เลเวล '+p.lv+'  •  ได้รับ 1 แต้มสกิล','level')
@@ -65,6 +83,13 @@ export function createGame(db=catalog){
     p.action=p.time=duration
     p.sit=false
   }
+  function loot(p,id,n){
+    if(p.config.storage)p.vault[id]=(p.vault[id]??0)+n
+    else if(id===13)p.cores+=n
+    else if(id===12)p.stone+=n
+    else p.stock[id]=(p.stock[id]??0)+n
+    emit(p,db.items[id].name+' +'+n+(p.config.storage?'  → คลัง':''),'loot')
+  }
   function harm(p,m,dmg){
     if(!m.hp)return
     m.contributors.add(p.id)
@@ -80,9 +105,10 @@ export function createGame(db=catalog){
         if(q&&!q.dead&&dist(q,m)<12){
           grant(q,definition.xp)
           q.kills++
-          if(definition.drop_id===13){
-            q.cores++
-            emit(q,'Elite Core +1','loot')
+          for(const row of db.drops)if(row.monster===m.type){
+            const expected=row.chance*lootScale(definition,sky)/100
+            const n=Math.floor(expected)+Number(Math.random()<expected%1)
+            if(n)loot(q,row.item,n)
           }
         }
       }
@@ -92,6 +118,7 @@ export function createGame(db=catalog){
   function pursue(p,task,point){
     p.task=task
     p.path=route(p,point)
+    p.planAt=elapsed+.35
     p.dir=null
     p.sit=false
   }
@@ -121,30 +148,152 @@ export function createGame(db=catalog){
       grant(p,job.xp)
       emit(p,'ส่งตัวอย่างสำเร็จ  •  +'+job.xp+' XP','loot')
     }else if(cmd==='attack'){
-      const skill=task.skill===1?1:0
-      const m=enemies[id]??near(p,enemies)
-      if(!m?.hp){p.task=p.auto=null;return}
-      if(dist(p,m)>(skill?4.2:2.05)||safe(p)||zoneId(p)!==zoneId(m))return pursue(p,task,m)
-      if(p.cd[skill]>.01||p.action>0)return
+      const skill=task.skill??0
+      const m=enemies[id]
+      if(!m?.hp||p.area){stop(p);p.selected=null;return}
+      p.selected=m.id
+      const range=skill===1?4.2:skill===5?5:2.05
+      if(dist(p,m)>range||safe(p)||zoneId(p)!==zoneId(m)){
+        if(!p.path.length||elapsed>=p.planAt&&dist(p.path.at(-1),m)>.85)pursue(p,task,m)
+        else p.task=task
+        return
+      }
+      p.path=[]
+      p.dir=null
+      p.task=task
+      if(!ready(p,skill)||p.action>0)return
       stop(p)
       p.yaw=angle(p,m)
-      p.cd[skill]=db.skills[skill].cooldown
+      spend(p,skill)
       if(skill){
         act(p,'cast',.62)
         emit(p,'','pulse')
-        for(const other of enemies)if(dist(p,other)<4.4&&zoneId(p)===zoneId(other))harm(p,other,power(p,1,db))
+        if(skill===1){
+          for(const other of enemies){
+            if(p.running&&!permitted(p,other))continue
+            if(dist(p,other)<4.4&&zoneId(p)===zoneId(other))harm(p,other,power(p,1,db))
+          }
+        }else harm(p,m,power(p,skill,db))
       }else{
         act(p,'attack',.495)
         harm(p,m,power(p,0,db))
-        if(m.hp)p.auto=m.id
+        if(m.hp&&!p.running)p.auto=m.id
       }
     }
+  }
+  function ready(p,id){
+    return p.cd[id]<=.01&&p.energy>=db.skills[id].cost
+  }
+  function spend(p,id){
+    p.cd[id]=db.skills[id].cooldown
+    p.energy-=db.skills[id].cost
+  }
+  function use(p,id,item=false){
+    if(p.action>0)return false
+    if(item?(!tonics.includes(id)||!p.stock[id]||p.itemCD[id]>0):(![2,3,4].includes(id)||!ready(p,id)))return false
+    const amount=item?db.items[id].value:power(p,id,db)
+    if(id===2||id===17){
+      if(p.hp>=maxHP(p.lv))return false
+      const gain=Math.min(maxHP(p.lv)-p.hp,amount)
+      p.hp+=gain
+      emit(p,'+'+Math.ceil(gain),'heal')
+    }else if(id===3||id===18){
+      if(p.energy>=maxSP(p.lv))return false
+      const gain=Math.min(maxSP(p.lv)-p.energy,amount)
+      p.energy+=gain
+      emit(p,'+'+Math.ceil(gain)+' SP','heal')
+    }else if(id===4){
+      if(p.wardTime>0)return false
+      p.ward=amount;p.wardTime=30
+    }else{
+      if(p.boostTime>0)return false
+      p.boost=amount;p.boostTime=60
+    }
+    if(item){
+      p.stock[id]--
+      p.itemCD[id]=db.items[id].cooldown
+    }else{
+      spend(p,id)
+      act(p,'cast',.57)
+    }
+    return true
+  }
+  function permitted(p,m){
+    return p.config.all||p.config.targets.includes(m.type)||(p.config.counter&&m.id===p.retaliate&&m.target===p.id)
+  }
+  function automatic(p){
+    const cfg=p.config
+    for(const k of recoveryKeys){
+      const {id,at}=cfg.recovery[k]
+      const fraction=k.startsWith('hp')?p.hp/maxHP(p.lv):p.energy/maxSP(p.lv)
+      if(id!==null&&fraction*100<=at&&use(p,id,k.endsWith('Item')))return
+    }
+    let m=enemies[cfg.counter&&enemies[p.retaliate]?.target===p.id&&enemies[p.retaliate].hp?p.retaliate:p.selected]
+    if(!m?.hp||!permitted(p,m)){
+      if(elapsed<p.searchAt)return
+      m=near(p,enemies.filter(v=>permitted(p,v)))
+      if(!m){p.searchAt=elapsed+.5;stop(p);p.selected=null;return}
+    }
+    if(m.id!==p.selected){stop(p);p.selected=m.id}
+    for(const key of ['buff','item']){
+      if(key==='buff'?p.wardTime>0:p.boostTime>0)continue
+      const slot=nextSlot(p,key,id=>use(p,id,key==='item'))
+      if(slot){p.cursor[key]=(slot.index+1)%10;return}
+    }
+    const slot=cfg.mode!==0&&nextSlot(p,'active',id=>ready(p,id))
+    if(cfg.mode===1&&!slot){p.path=[];return}
+    perform(p,{cmd:'attack',id:m.id,skill:slot?slot.id:0})
+    if(slot&&p.cd[slot.id]>0)p.cursor.active=(slot.index+1)%10
+  }
+  function say(p,a){
+    const now=clock(),channel=a.channel??'area'
+    if(typeof a.text!=='string'||!['world','area','party','guild'].includes(channel))return
+    const group=['party','guild'].includes(channel)?p[channel]:undefined
+    if(group===''||group===null)return
+    const text=a.text.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,100)
+    if(!text)return
+    if(channel==='world'){
+      if(now<p.worldUntil)return emit(p,'แชทโลกใช้ได้อีก '+Math.ceil((p.worldUntil-now)/1000)+' วินาที')
+      p.worldUntil=now+300000
+    }else if(now-(p.chatAt??-Infinity)<850)return
+    p.chatAt=now
+    events.push({id:p.id,kind:'chat',channel,area:p.area,group,name:p.name,text})
   }
   function input(p,a){
     if(!p||!a)return
     if(a.cmd==='tablet'){p.tablet=a.open===true;return}
-    if(p.dead)return
     const {cmd,id}=a
+    if(cmd==='say')return say(p,a)
+    if(cmd==='config'&&a.config&&typeof a.config==='object'){
+      p.config=autoSettings(a.config,db)
+      if(p.running){stop(p);p.selected=null;p.searchAt=0}
+      return
+    }
+    if(cmd==='tent'&&Number.isInteger(id)&&tentColors[id])p.tent=id
+    if(cmd==='withdraw'&&[12,13,...tonics].includes(id)&&p.vault[id]){
+      const n=p.vault[id]
+      if(id===12)p.stone+=n
+      else if(id===13)p.cores+=n
+      else p.stock[id]+=n
+      delete p.vault[id]
+      emit(p,'ถอน '+db.items[id].name+' × '+n,'loot')
+    }
+    if(p.dead)return
+    if(cmd==='auto'&&typeof a.on==='boolean'){
+      if(p.area&&a.on)return emit(p,'ไม่มีมอนสเตอร์ในเมือง')
+      if(a.on&&p.config.mode===1&&!p.config.active.some(i=>i!==null))return emit(p,'ลงทะเบียน Active Skills ก่อน')
+      stop(p);p.running=a.on;p.selected=null;p.searchAt=0
+      return
+    }
+    if(['go','move','sit','home','attack','collect','lab','job'].includes(cmd)){
+      p.running=false
+      p.selected=null
+    }
+    if(p.area&&['attack','collect','lab'].includes(cmd))return emit(p,'กลับผ่านประตูทิศเหนือก่อน')
+    if(cmd==='use'||cmd==='heal'){
+      if(!use(p,cmd==='heal'?2:id,a.item===true))emit(p,'ยังใช้ไม่ได้ • ตรวจพลังและคูลดาวน์')
+      return
+    }
     if(cmd==='job'&&(id===0||id===1)&&id!==p.job){
       stop(p)
       p.job=id
@@ -159,6 +308,7 @@ export function createGame(db=catalog){
     if(cmd==='discard'&&a.confirm===true&&Number.isInteger(id)){
       if(id===12&&p.stone)p.stone--
       else if(id===13&&p.cores)p.cores--
+      else if(tonics.includes(id)&&p.stock[id])p.stock[id]--
       else if(p.owned.includes(id)&&compatible(id,p.job)){
         p.gear=p.gear.filter(i=>i!==id)
         p.owned=p.owned.filter(i=>i!==id)
@@ -185,7 +335,7 @@ export function createGame(db=catalog){
       for(const [i,k] of lookKeys.entries())if(Number.isInteger(a[k])&&a[k]>=0&&a[k]<[4,4,3,10,10][i])p[k]=a[k]
       if(typeof a.name==='string'&&/^[\p{L}\p{M}0-9_]{2,14}$/u.test(a.name))p.name=a.name
     }
-    if(cmd==='up'&&Number.isInteger(id)&&id>=0&&id<=2&&p.sp>0&&p.ranks[id]<db.skills[id].max_rank){
+    if(cmd==='up'&&Number.isInteger(id)&&id>=0&&id<db.skills.length&&p.sp>0&&p.ranks[id]<db.skills[id].max_rank){
       p.ranks[id]++
       p.sp--
       emit(p,db.skills[id].name+' Lv. '+p.ranks[id],'loot')
@@ -199,34 +349,38 @@ export function createGame(db=catalog){
     if(cmd==='move'&&Number.isFinite(a.x)&&Number.isFinite(a.z)){
       stop(p)
       const norm=Math.hypot(a.x,a.z)
+      if(norm>.02)p.action=0
       if(norm>.02)p.dir={x:a.x/norm,z:a.z/norm,run:!!a.run}
       p.moveTTL=.55
     }
     if(cmd==='go'&&Number.isFinite(a.x)&&Number.isFinite(a.z)){
       stop(p)
+      p.action=0
       p.path=route(p,a)
     }
     if(cmd==='home'){
       stop(p)
-      p.path=route(p,{x:0,z:0})
-    }
-    if(cmd==='heal'&&p.cd[2]<=.01&&p.action<=0){
-      if(p.hp>=maxHP(p.lv)-.01)return emit(p,'พลังชีวิตเต็มแล้ว')
-      const old=p.hp
-      p.hp=Math.min(p.hp+power(p,2,db),maxHP(p.lv))
-      p.cd[2]=db.skills[2].cooldown
-      act(p,'cast',.57)
-      emit(p,'+'+Math.round(p.hp-old),'heal')
+      p.action=0
+      p.path=route(p,p.area?portals[1]:{x:0,z:0})
     }
     if(cmd==='attack'||cmd==='lab'||cmd==='collect'){
       if(id!=null&&(!Number.isInteger(id)||id<0||id>=(cmd==='collect'?nodes.length:enemies.length)))return
-      if(cmd==='attack'&&p.cd[a.skill===1?1:0]>.01)return
-      if(cmd==='attack'&&!near(p,enemies))return emit(p,'รอสิ่งมีชีวิตกลับมาอีกครั้ง')
-      p.auto=null
-      perform(p,{cmd,id,skill:a.skill})
+      const skill=[1,5].includes(a.skill)?a.skill:0
+      if(cmd==='attack'){
+        if(p.energy<db.skills[skill].cost)return emit(p,'SP ไม่พอ')
+        const target=enemies[id]??near(p,enemies)
+        if(!target?.hp)return emit(p,'รอสิ่งมีชีวิตกลับมาอีกครั้ง')
+        stop(p)
+        perform(p,{cmd,id:target.id,skill})
+      }else{
+        p.auto=null
+        perform(p,{cmd,id})
+      }
     }
   }
   function step(dt){
+    sky=climate(clock())
+    elapsed+=dt
     for(const p of players.values()){
       if(p.dead){
         p.dead=Math.max(0,p.dead-dt)
@@ -234,13 +388,21 @@ export function createGame(db=catalog){
         continue
       }
       p.cd=p.cd.map(x=>Math.max(0,x-dt))
+      for(const id of tonics)if(p.itemCD[id])p.itemCD[id]=Math.max(0,p.itemCD[id]-dt)
+      p.wardTime=Math.max(0,p.wardTime-dt)
+      p.boostTime=Math.max(0,p.boostTime-dt)
+      if(!p.wardTime)p.ward=0
+      if(!p.boostTime)p.boost=0
+      p.energy=Math.min(maxSP(p.lv),p.energy+dt*(p.sit?6:safe(p)?3:1.2))
+      if(p.selected!==null&&!enemies[p.selected]?.hp)p.selected=null
       p.hit=Math.max(0,p.hit-dt)
       p.action=Math.max(0,p.action-dt)
       p.moveTTL-=dt
       if(p.moveTTL<=0)p.dir=null
       if(p.sit||safe(p))p.hp=Math.min(maxHP(p.lv),p.hp+dt*(p.sit?8:2))
       if(p.action>0)continue
-      if(p.task&&(!p.path.length||dist(p,p.path.at(-1))<1.31))perform(p,p.task)
+      if(p.running)automatic(p)
+      else if(p.task&&(p.task.cmd==='attack'||!p.path.length||dist(p,p.path.at(-1))<1.31))perform(p,p.task)
       else if(p.auto!=null)perform(p,{cmd:'attack',id:p.auto})
       if(p.action>0)continue
       const target=p.path[0],v=p.dir
@@ -248,18 +410,26 @@ export function createGame(db=catalog){
       p.pose=p.sit?'sit':'idle'
       if(target||v){
         const yaw=target?angle(p,target):Math.atan2(v.x,v.z)
-        let stride=dt*(run?4.72:2.54)*(100+bonus(p,'speed',db))/105
-        if(target&&dist(p,target)<stride+.06){
-          stride=Math.min(stride,dist(p,target))
-          p.path.shift()
-        }
+        let stride=dt*1.3*(run?4.72:2.54)*(100+bonus(p,'speed',db))/105
         p.yaw=yaw
-        advance(p,Math.sin(yaw)*stride,Math.cos(yaw)*stride)
+        if(target&&dist(p,target)<=stride){
+          p.x=target.x;p.z=target.z;p.path.shift()
+        }else{
+          const before=target&&dist(p,target)
+          advance(p,Math.sin(yaw)*stride,Math.cos(yaw)*stride)
+          if(target&&dist(p,target)>=before-1e-6)p.path=route(p,p.path.at(-1))
+        }
+        if(dist(p,portals[p.area])<1.32){
+          stop(p);p.running=false;p.selected=null
+          p.area=1-p.area
+          p.x=0;p.z=p.area?81:23
+          emit(p,db.maps[p.area].name)
+        }
         p.walk+=dt
         p.pose=run?'run':'walk'
       }
     }
-    for(const n of nodes)n.time=Math.max(0,n.time-dt)
+    if(!idle)for(const n of nodes)n.time=Math.max(0,n.time-dt)
     for(const m of enemies){
       if(m.dead){
         m.dead=Math.max(0,m.dead-dt)
@@ -271,34 +441,83 @@ export function createGame(db=catalog){
       let prey=players.get(m.target)
       const base={x:m.homeX,z:m.homeZ},definition=db.monsters[m.type]
       const valid=p=>!p.dead&&!safe(p)&&zoneId(p)===definition.zone&&dist(p,base)<8.5
-      if(!prey||!valid(prey)){
-        prey=null
-        m.target=null
-        for(const p of players.values())if(valid(p)&&dist(p,m)<2.48+m.elite*.92+definition.zone*.17){prey=p;m.target=p.id;break}
-      }
-      const goal=prey??base,d=dist(m,goal)
+      if(!prey||!valid(prey)){prey=null;m.target=null}
+      m.walking=false
+      if(!prey){
+        if(idle)continue
+        m.pause-=dt
+        if(!m.roam&&m.pause<=0){
+          const a=random(0,Math.PI*2),r=random(1,3.3)
+          const goal={x:base.x+Math.sin(a)*r,z:base.z+Math.cos(a)*r}
+          if(!safe(goal)&&zoneId(goal)===definition.zone&&allowed(goal.x,goal.z))m.roam=goal
+          else m.pause=.7
+        }
+        if(!m.roam)continue
+      }else m.roam=null
+      const goal=prey??m.roam,d=dist(m,goal)
       if(d>(prey?1.41:.14)){
         m.yaw=angle(m,goal)
-        const stride=dt*(1.09+definition.zone*.19+m.elite*.31)
+        const stride=Math.min(d,dt*(prey?1.09+definition.zone*.19+m.elite*.31:.72+.07*(m.species%4)))
+        const x=m.x,z=m.z
         advance(m,Math.sin(m.yaw)*stride,Math.cos(m.yaw)*stride)
-        if(safe(m)||zoneId(m)!==definition.zone)Object.assign(m,base)
-      }else if(prey&&m.cool<=0){
+        if(safe(m)||zoneId(m)!==definition.zone){m.x=x;m.z=z}
+        m.walking=dist(m,goal)<d-.0001
+        if(!m.walking){m.roam=null;m.pause=1}
+      }else if(!prey){
+        m.roam=null;m.pause=random(1,4)
+      }else if(m.cool<=0){
         m.cool=1.61
         m.yaw=angle(m,prey)
-        const dmg=Math.max(1,definition.attack+4-bonus(prey,'def',db))
+        const dmg=Math.max(1,Math.round(definition.attack*attackScale(definition,sky))+4-bonus(prey,'def',db)-prey.ward)
         prey.hp=Math.max(0,prey.hp-dmg)
         prey.hit=.245
+        prey.retaliate=m.id
         emit(prey,'−'+dmg,'hurt')
         if(prey.hp<=0){
           stop(prey)
-          prey.dead=3
+          prey.dead=3;prey.selected=null
           prey.pose='death'
         }
       }
     }
   }
   function snapshot(){
-    return {players:[...players.values()].map(publicPlayer),enemies:enemies.map(({contributors,homeX,homeZ,...e})=>e),nodes,events:events.splice(0)}
+    return {sky,players:[...players.values()].map(publicPlayer),enemies:enemies.map(({contributors,homeX,homeZ,pause,roam,...e})=>e),nodes,events:events.splice(0)}
   }
   return {add,players,enemies,nodes,events,step,input,snapshot}
 }
+
+// Catch up in a private field so a returning player cannot consume live spawns.
+// The timestamp is server-owned and is cleared when the new session is saved.
+export function* idleSteps(saved,db=catalog,now=Date.now()){
+  if(!saved.offlineSince||!saved.config?.idle)return
+  const seconds=Math.min(21600,Math.max(0,Math.floor((now-saved.offlineSince)/1000)))
+  let time=saved.offlineSince
+  saved.offlineSince=0
+  if(!seconds)return
+  const g=createGame(db,()=>time,true),p=g.add('idle',saved)
+  g.input(p,{cmd:'auto',on:true})
+  const kills=p.kills
+  let xp=0,skill=0
+  for(let i=0;p.running&&i<seconds*4;i++){
+    if(i%480===479)yield
+    time+=250
+    g.step(.25)
+    for(const e of g.events){
+      if(e.kind==='xp')xp+=parseInt(e.text)
+      if(e.kind==='skillxp')skill+=parseInt(e.text)
+    }
+    g.events.length=0
+  }
+  Object.assign(saved,savePlayer(p))
+  return {seconds,kills:p.kills-kills,xp,skill}
+}
+
+export function resumeIdle(...args){
+  const steps=idleSteps(...args)
+  let result
+  do result=steps.next()
+  while(!result.done)
+  return result.value
+}
+export const idleText=r=>'Offline Idle • '+Math.floor(r.seconds/60)+' นาที • '+r.kills+' ตัว • +'+r.xp+' EXP • +'+r.skill+' Skill EXP'

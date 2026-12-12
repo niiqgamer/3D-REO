@@ -20,19 +20,26 @@ export const items=[
   ['Elite Core','แก่นพลังงานของสิ่งมีชีวิต Elite','',0],
   ['Shard Knife','มีดผลึกขนาดสั้นจาก Luma Fields ใช้ท่าโจมตีพุ่งแทง','atk',5],
   ['Dusk Saber','ดาบแสงจากแร่ม่วงของ Violet Reach ใช้ท่าโจมตีฟันโค้ง','atk',7],
-  ['Orbit Guard','โล่สนามพลังของหน่วยสำรวจแนวหน้า เพิ่มพลังป้องกัน','def',3]
-].map(([name,description,stat,value],id)=>({id,name,description,stat,value,slot:slots[id>=14?(id===16?6:5):id]??null}))
+  ['Orbit Guard','โล่สนามพลังของหน่วยสำรวจแนวหน้า เพิ่มพลังป้องกัน','def',3],
+  ['Life Tonic','ฟื้นฟู HP ทันที','hp',45],
+  ['Azure Tonic','ฟื้นฟู SP ทันที','energy',35],
+  ['Solar Tonic','เพิ่มพลังโจมตี 60 วินาที','boost',6]
+].map(([name,description,stat,value],id)=>({id,name,description,stat,value,category:id>=17?'usable':id===12||id===13?'quest':'gear',cooldown:id>=17?(id===19?60:8):0,slot:id>=17?null:slots[id>=14?(id===16?6:5):id]??null}))
 export const statNames={atk:'ATK',def:'DEF',speed:'SPD %',pulse:'Pulse',heal:'Regen'}
 export const skills=[
   {id:0,name:'Star Punch',base:8,growth:5,scaling:3,cooldown:.64,stat:'atk',max_rank:10},
   {id:1,name:'Nova Pulse',base:25,growth:12,scaling:3,cooldown:5,stat:'pulse',max_rank:10},
-  {id:2,name:'Regen',base:20,growth:10,scaling:0,cooldown:12,stat:'heal',max_rank:10}
-]
+  {id:2,name:'Regen',base:20,growth:10,scaling:0,cooldown:12,stat:'heal',max_rank:10},
+  {id:3,name:'Flux',base:22,growth:4,scaling:0,cooldown:16,stat:'energy',max_rank:10},
+  {id:4,name:'Prism Ward',base:2,growth:1,scaling:0,cooldown:18,stat:'ward',max_rank:10},
+  {id:5,name:'Comet',base:17,growth:7,scaling:3,cooldown:2.5,stat:'atk',max_rank:10}
+].map((s,id)=>({...s,cost:[0,12,10,0,8,6][id],role:['normal','active','hp','sp','buff','active'][id]}))
 export const quests=[
   {id:0,name:'ภารกิจสำรวจ',objective:'เก็บ Rare Earth Stone',goal:3,xp:80,field:'stone'},
   {id:1,name:'บันทึกชีวภาพ',objective:'กำจัดสิ่งมีชีวิตต่างดาว',goal:5,xp:65,field:'kills'},
   {id:2,name:'คลื่นผิดปกติ',objective:'เก็บ Elite Core',goal:1,xp:120,field:'cores'}
 ]
+export const maps=[{id:0,name:'Gadolinium Base'},{id:1,name:'Gadolinium Settlement'}]
 export const zones=[
   {id:0,name:'Aurora Basin',terrain:'ที่ราบสปอร์',level:1},
   {id:1,name:'Luma Fields',terrain:'ทุ่งผลึก',level:3},
@@ -45,11 +52,15 @@ export const families=[
  ['Tauri',2,6,158,18,66],['Vesper',2,6,145,19,70],['Mirra',2,7,172,20,80],['Koru',2,8,210,22,96]
 ]
 export const monsters=families.flatMap(([name,zone,level,hp,attack,xp],species)=>[0,1].map(elite=>({
- id:species*2+elite,name,zone,species,elite,level:level+elite*3,
+ id:species*2+elite,name,zone,species,elite,nocturnal:species%2,level:level+elite*3,
  hp:Math.round(hp*(elite?2.35:1)),attack:Math.round(attack*(elite?1.55:1)),xp:xp*(elite?3:1),
  respawn:elite?29:11,drop_id:elite?13:null
 })))
-export const catalog={items,skills,monsters,quests,zones}
+export const drops=monsters.flatMap(m=>[
+  {monster:m.id,item:17+m.species%3,chance:40},
+  ...(m.elite?[{monster:m.id,item:13,chance:100}]:[])
+]).map((r,id)=>({id,...r}))
+export const catalog={items,skills,monsters,quests,zones,maps,drops}
 export function syncCatalog(next){
   if(next)for(const key of Object.keys(catalog))catalog[key].splice(0,catalog[key].length,...next[key])
 }
@@ -58,8 +69,8 @@ export function bonus(p,stat,db=catalog){
 }
 export function power(p,id,db=catalog){
   const s=db.skills[id]
-  return s.base+s.growth*p.ranks[id]+s.scaling*p.lv+bonus(p,s.stat,db)
+  return s.base+s.growth*(p.ranks[id]??1)+s.scaling*p.lv+bonus(p,s.stat,db)+([0,1,5].includes(id)?p.boost??0:0)
 }
 export function stats(p,db=catalog){
-  return {atk:power(p,0,db),def:bonus(p,'def',db),speed:100+bonus(p,'speed',db)}
+  return {atk:power(p,0,db),def:bonus(p,'def',db)+(p.ward||0),speed:100+bonus(p,'speed',db)}
 }

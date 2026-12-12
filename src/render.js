@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {landscape} from './scenery.js'
 import {makeAvatar,animate} from './avatar.js'
-import {drone,creature,ore} from './creatures.js'
+import {environment} from './atmosphere.js'
+import {drone,creature,ore,strideMob} from './creatures.js'
 import {light,shadow} from './light.js'
 import {dist,clamp,river,bridges} from './world.js'
 import {rng} from './terrain.js'
@@ -43,7 +44,18 @@ export function createView(canvas){
   const key=light(world,true)
   renderer.shadowMap.type=T.PCFSoftShadowMap
   renderer.shadowMap.enabled=!touch
-  const cull=landscape(world,touch)
+  const field=new T.Group()
+  world.add(field)
+  const cull=landscape(field,touch)
+  const weather=environment(world,key)
+  const lock=new T.Group()
+  lock.add(ring(1,.064,0xff6c54,1),ring(.91,.032,0xffefa7,1))
+  for(let i=0;i<4;i++){
+    const arc=ring(1.12,.105,0xffde75,1,.44)
+    arc.rotation.z=i*Math.PI/2-.22
+    lock.add(arc)
+  }
+  world.add(lock)
   const actors=new Map(),mobs=[],crystals=[]
   const pointer=ring(.48,.072,0xffffff),select=ring(.87,.027,0xfffdf5)
   const friend=drone(),petShade=shadow(.947,.619)
@@ -61,7 +73,7 @@ export function createView(canvas){
   const particles=effects(world)
   studio.add(studioShade)
   light(studio)
-  const options={quality:touch?'low':'high',zoom:1,yaw:0,studio:false,angle:0,pose:'idle',elevation:0}
+  const options={weather:true,quality:touch?'low':'high',zoom:1,yaw:0,studio:false,angle:0,pose:'idle',elevation:0}
   let time=0,sw=0,sh=0,marker=-20,pulse=-20,preview,portrait,viewID,botX=1.27,botZ=.06,heading=0
   function resize(){
     sw=innerWidth;sh=innerHeight
@@ -128,6 +140,8 @@ export function createView(canvas){
     const p=s.players.find(v=>v.id===id)
     if(!p)return
     time+=dt
+    weather(p,s.sky,time,dt,options)
+    field.visible=dust.visible=!p.area
     updatePortrait(p,avatar)
     if(options.studio&&studioCanvas)showStudio(dt,studioCanvas)
     if(!actors.has(id)||viewID!==id){viewID=id;botX=p.x+1.28;botZ=p.z-.11}
@@ -175,7 +189,8 @@ export function createView(canvas){
     const range=Math.max(19,Math.hypot(camera.right,camera.top*1.94)+4)
     heading=mix(heading,options.yaw,1-Math.exp(-dt*9))
     look(camera,x,1.127,z,heading,.543)
-    cull(x,z,heading,camera.right,camera.top)
+    if(!p.area)cull(x,z,heading,camera.right,camera.top)
+    lock.visible=false
     key.position.set(x-8,14,z+7)
     key.target.position.set(x,0,z)
     select.position.set(x,y+.015,z)
@@ -201,18 +216,19 @@ export function createView(canvas){
         world.add(mobs[m.id].group)
         mobs[m.id].group.position.set(m.x,0,m.z)
       }
-      const {group,body}=mobs[m.id]
-      group.visible=(m.hp>0||m.dead>m.respawn-.32)&&dist(p,m)<range
+      const mob=mobs[m.id],{group}=mob
+      group.visible=!p.area&&(m.hp>0||m.dead>m.respawn-.32)&&dist(p,m)<range
       if(!group.visible)continue
-      group.position.lerp(vector.set(m.x,0,m.z),factor)
-      group.rotation.y=m.yaw
-      body.material.emissive.setHex(m.hit>0?0xb54635:0)
-      const spring=Math.sin(time*4+m.id)
-      body.position.y=body.userData.float?.27+spring*.136:.026+.104*Math.max(0,spring)
-      const scale=m.hp>0?1:Math.max(0,(m.dead-m.respawn+.32)/.32)
-      body.scale.set(scale,scale*(1+spring*.065-(m.hit>0?.179:0)),scale)
-      body.position.y+=(1-scale)*.49
-      body.rotation.x=m.cool>1.37?.39:0
+      const distance=dist(group.position,m)
+      group.position.lerp(vector.set(m.x,0,m.z),distance>3?1:factor)
+      strideMob(mob,m,dt,time,distance*factor)
+      if(m.hp&&m.id===p.selected){
+        lock.visible=true
+        lock.position.copy(group.position)
+        lock.position.y=.068
+        lock.scale.setScalar((m.elite?1.3:1)*(1+.04*Math.sin(time*5)))
+        lock.rotation.y=time*.8
+      }
     }
     for(const n of s.nodes){
       if(!crystals[n.id]){
@@ -220,11 +236,17 @@ export function createView(canvas){
         world.add(m)
         m.position.set(n.x,0,n.z)
       }
-      crystals[n.id].visible=n.time<=0&&dist(p,n)<range
+      crystals[n.id].visible=!p.area&&n.time<=0&&dist(p,n)<range
       crystals[n.id].material.emissive.setScalar(.056+.039*Math.sin(time*3+n.id))
     }
     particles.update(time,p,s.nodes)
     renderer.render(world,camera)
   }
-  return {draw,options,resize,place,unproject,markerAt,effect,actors,renderer}
+  function onTent(id,x,y){
+    const camp=actors.get(id)?.camp
+    if(!camp)return false
+    ray.setFromCamera({x:2*x/sw-1,y:1-2*y/sh},camera)
+    return !!ray.intersectObject(camp.children[0]).length
+  }
+  return {onTent,draw,options,resize,place,unproject,markerAt,effect,actors,renderer}
 }

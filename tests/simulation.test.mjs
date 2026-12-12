@@ -44,7 +44,7 @@ test('movement speed, collision, idle, recovery and death',()=>{
   const g=createGame(),p=g.add(1)
   g.input(p,{cmd:'move',x:999,z:0})
   g.step(.05)
-  assert.ok(p.x<.13&&p.x>0)
+  assert.ok(Math.abs(p.x-2.54*1.3*.05)<1e-8)
   until(g,()=>p.pose==='idle')
   p.hp=50
   g.input(p,{cmd:'sit'})
@@ -57,6 +57,9 @@ test('movement speed, collision, idle, recovery and death',()=>{
   p.hp=1
   p.x=g.enemies[0].x
   p.z=g.enemies[0].z
+  g.step(.7)
+  assert.equal(p.hp,1)
+  g.input(p,{cmd:'attack',id:0})
   until(g,()=>p.dead>0)
   assert.equal(p.pose,'death')
   until(g,()=>!p.dead)
@@ -90,5 +93,5 @@ test('network commands cannot assign XP, bypass costs or set invalid appearance'
   assert.equal(p.suit,0)
   assert.equal(p.xp,0)
   assert.equal(p.name,'REO')
-  assert.deepEqual(p.ranks,[1,1,1])
+  assert.deepEqual(p.ranks,[1,1,1,1,1,1])
 })

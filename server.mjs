@@ -3,7 +3,9 @@ import {randomBytes} from 'node:crypto'
 import {readFileSync,existsSync,} from 'node:fs'
 import {openWorld} from './database.mjs'
 import {WebSocketServer,WebSocket} from 'ws'
-import {createGame,savePlayer} from './src/game.js'
+import {canReceive} from './src/field.js'
+import {setImmediate as pause} from 'node:timers/promises'
+import {createGame,savePlayer,idleSteps,idleText} from './src/game.js'
 
 const port=Number(process.env.PORT||3030),host=process.env.HOST||'127.0.0.1'
 const db=openWorld(),game=createGame(db.data),sessions=new Map()
@@ -16,7 +18,7 @@ const http=createServer((req,res)=>{
   res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Cache-Control':'no-cache'})
   res.end(readFileSync(file))
 })
-const wss=new WebSocketServer({server:http,path:'/world',maxPayload:1024,perMessageDeflate:false})
+const wss=new WebSocketServer({server:http,path:'/world',maxPayload:4096,perMessageDeflate:false})
 const fresh=()=>randomBytes(24).toString('hex')
 function save(s){
   const json=JSON.stringify(savePlayer(s.p))
@@ -24,11 +26,20 @@ function save(s){
   db.save(s.token,s.p)
   s.lastSave=json
 }
-function join(socket,requested){
+const joining=new Set()
+async function join(socket,requested){
   let token=typeof requested==='string'&&/^[a-f0-9]{48}$/.test(requested)&&db.exists(requested)?requested:fresh()
-  if([...sessions.values()].some(s=>s.token===token))token=fresh()
+  if(joining.has(token)||[...sessions.values()].some(s=>s.token===token))token=fresh()
   const saved=db.read(token)
+  joining.add(token)
+  let result
+  try{
+    const steps=idleSteps(saved,db.data)
+    while(!(result=steps.next()).done)await pause()
+  }finally{joining.delete(token)}
+  if(socket.readyState!==WebSocket.OPEN)return
   const id=fresh().slice(0,12),p=game.add(id,saved)
+  if(result.value)game.events.push({kind:'loot',id,privateTo:id,text:idleText(result.value),x:0,z:0})
   if(sessions.size)p.x=((sessions.size+1)>>1)*(sessions.size%2===1?-1:1)*1.07%3
   const s={p,token,socket,needsSync:true}
   sessions.set(id,s)
@@ -39,10 +50,10 @@ function join(socket,requested){
 wss.on('connection',(ws,req)=>{
   const origin=req.headers.origin
   if((origin&&origin!=='http://'+req.headers.host&&origin!=='https://'+req.headers.host)||wss.clients.size>64){ws.close(1008);return}
-  let session,quota=40,then=Date.now()
+  let session,pending=false,quota=40,then=Date.now()
   const timer=setTimeout(()=>{if(!session)ws.close()},7000)
   ws.on('error',()=>ws.terminate())
-  ws.on('message',data=>{
+  ws.on('message',async data=>{
     const now=Date.now()
     quota=Math.min(40,quota+(now-then)*.022)-1
     then=now
@@ -50,19 +61,17 @@ wss.on('connection',(ws,req)=>{
     try{
       const msg=JSON.parse(data)
       if(!session){
-        if(msg.cmd==='join')session=join(ws,msg.token)
+        if(!pending&&msg.cmd==='join'){pending=true;session=await join(ws,msg.token)}
         return
       }
-      if(msg.cmd==='say'&&typeof msg.text==='string'&&now-(session.chat||0)>850){
-        const text=msg.text.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,100)
-        if(text)game.events.push({id:session.p.id,kind:'chat',name:session.p.name,text})
-        session.chat=now
-      }else game.input(session.p,msg)
+      game.input(session.p,msg)
+      if(msg.cmd==='config'||msg.cmd==='say'&&msg.channel==='world')save(session)
     }catch{ws.close(1003)}
   })
   ws.on('close',()=>{
     clearTimeout(timer)
     if(!session)return
+    if(session.p.config.idle)session.p.offlineSince=Date.now()
     save(session)
     sessions.delete(session.p.id)
     game.players.delete(session.p.id)
@@ -77,7 +86,7 @@ const encode=value=>JSON.stringify(value,(k,v)=>typeof v==='number'?Math.round(v
 // WebSockets deliver in order. Send a keyframe on join or after backpressure,
 // then only entities whose public state changed since the previous tick.
 function delta(state){
-  const diff={patch:true,events:state.events},next=new Map()
+  const diff={patch:true,events:state.events,sky:state.sky},next=new Map()
   for(const group of ['players','enemies','nodes']){
     diff[group]=state[group].filter(entity=>{
       const key=group+entity.id,raw=encode(entity)
@@ -87,18 +96,24 @@ function delta(state){
   }
   diff.online=state.players.map(p=>p.id)
   last=next
-  return encode(diff)
+  return diff
 }
 setInterval(()=>{
   if(!sessions.size)return
+  if(tick%20===0)game.events.push(...db.announcements())
   game.step(.05)
   const state=game.snapshot(),changes=delta(state)
-  let full
   tick++
   for(const s of sessions.values()){
     const ws=s.socket
     if(ws.readyState===WebSocket.OPEN&&ws.bufferedAmount<128000){
-      ws.send(s.needsSync?(full??=encode(state)):changes)
+      const frame=s.needsSync?state:changes
+      const players=frame.players.map(v=>{
+        if(v.id===s.p.id)return v
+        const {config,worldUntil,party,guild,stock,vault,...avatar}=v
+        return avatar
+      })
+      ws.send(encode({...frame,players,events:frame.events.filter(e=>canReceive(e,s.p))}))
       s.needsSync=false
     }else s.needsSync=true
     if(tick%80===0)save(s)
@@ -110,7 +125,10 @@ setInterval(()=>{
 },50)
 http.listen(port,host,()=>console.log('REO running at http://'+host+':'+http.address().port))
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{
-  for(const s of sessions.values())save(s)
+  for(const s of sessions.values()){
+    if(s.p.config.idle)s.p.offlineSince=Date.now()
+    save(s)
+  }
   db.close()
   process.exit(0)
 })

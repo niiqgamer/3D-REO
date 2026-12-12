@@ -42,7 +42,54 @@ const palettes=[
  ['#9781c0','#e4cfbf','#a7dfdb'],['#d97977','#f3d5ab','#fff0a7'],['#666988','#a1a2ba','#ffc379'],['#597eb3','#d2e2ea','#ffd589'],
  ['#856baf','#edcfbf','#b49adc'],['#6655a1','#aa93d8','#f6c18a'],['#478d96','#95ceb8','#e3c074'],['#954e91','#b781b3','#efb477']
 ]
-const floaters=[4,7,9,11]
+// Legs have separate hip pivots. Shared geometry keeps the rig small.
+function rig(type,elite,fur,pale){
+  const legs=[]
+  const count=[2,2,4,4,7,5,4,2,2,4,6,5][type]
+  const radial=count>4
+  for(let i=0;i<count;i++){
+    const side=i%2?1:-1,dir=i>1?1:-1,a=2*Math.PI*i/count
+    const hip=type===8?.48:radial?.43:.39
+    const x=radial?.37*Math.sin(a):side*(type===8?.35:.258)
+    const z=radial?.34*Math.cos(a):count===4?.286*dir:0
+    const width=type===8?.266:count===2?.18:type===9?.103:radial?.115:.141
+    const leg=sculpt('leg'+type+'-'+elite,(o,part)=>{
+      o(pale,0,-hip*.38,0,width*.87,hip*.66,width*.88)
+      o(fur,0,-hip+width*.68,.045,width,width*.68,width*1.26)
+      o(pale,0,-hip+width*.56,width*1.02,width*.77,width*.44,width*.56)
+    })
+    leg.position.set(x,hip,z)
+    leg.userData={hip,z,phase:radial?i*2.51:side*dir>0?0:Math.PI}
+    leg.castShadow=true
+    legs.push(leg)
+  }
+  return legs
+}
+export function strideMob(mob,m,dt,time,distance){
+  const {body,legs,group}=mob
+  const d=m.yaw-group.rotation.y
+  group.rotation.y+=Math.atan2(Math.sin(d),Math.cos(d))*(1-Math.exp(-dt*11))
+  mob.phase+=Math.min(.3,distance)*8/group.scale.x
+  mob.motion=T.MathUtils.lerp(mob.motion,m.walking?1:0,1-Math.exp(-dt*13))
+  const sway=mob.motion*Math.sin(mob.phase),breath=Math.sin(time*2.6+m.id)
+  const alive=m.hp?1:Math.max(0,(m.dead-m.respawn+.32)/.32)
+  const size=(m.elite?1.32:.956)*Math.max(alive,.001)
+  group.scale.setScalar(size)
+  const flash=m.hit>0?0xb54635:0
+  body.material.emissive.setHex(flash)
+  body.position.y=.043+.016*breath+.038*Math.abs(sway)
+  body.rotation.z=sway*.081
+  body.rotation.x=m.cool>1.37?.27:.022*breath+.042*Math.abs(sway)
+  body.scale.y=1+breath*.016-(m.hit>0?.11:0)
+  for(const leg of legs){
+    const {hip,z,phase}=leg.userData
+    const t=mob.phase+phase,lift=Math.max(0,Math.cos(t))*mob.motion
+    leg.position.y=hip+lift*.112
+    leg.position.z=z+Math.sin(t)*.099*mob.motion
+    leg.rotation.x=-Math.sin(t)*.31*mob.motion
+    leg.material.emissive.setHex(flash)
+  }
+}
 export function creature(type,elite=0){
   const [base,hide,accent]=palettes[type]
   const fur=elite?new T.Color(base).multiplyScalar(.46):base
@@ -81,17 +128,10 @@ export function creature(type,elite=0){
         o(pale,r*.624*Math.sin(theta),y+r*(.369+.031*Math.cos(5*theta)),r*.624*Math.cos(theta),.094,.051,.109,0,theta,-.42)
       }
     }
-    function legs(y=.247){
-      for(const side of [-1,1])for(const dir of [-1,1]){
-        o(pale,side*.286,y,dir*.283,.17,y+.02,.18)
-        o(fur,side*.286,.094,dir*.283+.048,.163,.11,.162)
-      }
-    }
     if(type===0||type===1){
       o(pale,0,.61,0,.561,.541,.46)
       o(pale,0,1.055,.024,.525,.44,.438)
       for(const s of [-1,1]){
-        o(fur,s*.269,.188,0,.203,.213,.224)
         o(fur,s*.557,.568,0,.159,.28,.17,s*.479)
         if(type===0){
           arc(fur,[[s*.242,1.329,0],[s*.589,1.137,0],[s*.802,1.114,0],[s*1.03,1.243,0]],[.142,.225,.186,.004])
@@ -112,7 +152,6 @@ export function creature(type,elite=0){
       part(box(.352,.295,.146,.063),'#c9926c',.341,.432,.408,-.32,.332)
       o(jewel,.348,.473,.493,.094,.066,.036)
     }else if(type===2||type===3){
-      legs(.247)
       o(pale,0,.522,-.05,.463,.389,.671)
       if(type===2){
         o(pale,0,.984,.323,.531,.419,.449)
@@ -137,10 +176,6 @@ export function creature(type,elite=0){
       }
     }else if(type===4){
       o(pale,0,.752,0,.475,.559,.433)
-      for(let i=0;i<7;i++){
-        const x=Math.sin(i*.898),z=Math.cos(i*.898)
-        arc(fur,[[x*.292,.542,z*.295],[x*.506,.388,z*.438],[x*.557,.158,z*.469],[x*.525,.083,z*.428]],[.104,.114,.092,.012])
-      }
       cap(1.032,.831,fur)
       face(.741,.411,.171)
       o(jewel,0,1.456,0,.154,.079,.161)
@@ -150,13 +185,11 @@ export function creature(type,elite=0){
         const a=i*1.25664
         o(fur,.42*Math.sin(a),.813+.42*Math.cos(a),.186,.234,.464,.239,-a)
         o(pale,.572*Math.sin(a),.813+.572*Math.cos(a),.378,.048,.084,.031,-a)
-        o(pale,.333*Math.sin(a),.181,.326*Math.cos(a),.138,.231,.143)
       }
       o(fur,0,.813,.174,.54,.538,.304)
       o('#753d62',0,.813,.423,.273,.273,.098)
       for(let i=0;i<2;i++)o(jewel,0,.813,.532,.057,.181,.038,i*1.571)
     }else if(type===6){
-      legs()
       part(new T.DodecahedronGeometry(1).scale(.772,.542,.708),fur,0,.603,0)
       for(const i of [-1,0,1]){
         stone(i*.397,1.081-Math.abs(i)*.179,-.044,.251,.518,jewel,-i*.623)
@@ -168,13 +201,11 @@ export function creature(type,elite=0){
       o(pale,0,.944,.124,.512,.451,.476)
       ring(0,.598,0,.823,.069,jewel,.26)
       antenna(0,1.294,0,.06,.336)
-      o(fur,0,.199,0,.105,.196,.105)
       for(let i=-1;i<=1;i+=2)o(jewel,i*.763,.99+i*.493,.259,.086,.086,.086)
       face(.998,.576,.155)
     }else if(type===8){
       o(pale,0,.691,0,.767,.66,.606)
       for(const s of [-1,1]){
-        o(fur,s*.357,.208,.012,.323,.215,.327)
         o(fur,s*.67,.593,0,.206,.473,.293,s*.448)
         o(pale,s*.78,.329,.072,.206,.2,.262)
         arc(fur,[[s*.351,1.091,.036],[s*.623,1.248,.039],[s*.603,1.533,.021]],[.231,.181,.006])
@@ -193,15 +224,11 @@ export function creature(type,elite=0){
         for(const d of [-1,1]){
           o(fur,s*.471,.818,.309*d,.221,.091,.481,s*.42,s*d*.891)
           o(jewel,s*.468,.87,.312*d,.149,.081,.386,s*.42,s*d*.891)
-          o(pale,s*.301,.296,.237*d,.097,.241,.116,.264*s)
         }
       }
     }else if(type===10){
       o(pale,0,.56,0,.621,.492,.544)
-      for(let i=0;i<6;i++){
-        const a=i*1.0472
-        o(fur,Math.sin(a)*.465,.167,.367*Math.cos(a),.227,.161,.237)
-      }
+
       for(const s of [-1,1]){
         antenna(.21*s,.904,0,.232*s,.456)
         o(fur,.497*s,.753,.177,.16,.213,.105,-s*.57)
@@ -214,7 +241,6 @@ export function creature(type,elite=0){
       for(let j=0;j<5;j++){
         const a=1.2566*j
         const x=Math.sin(a),z=Math.cos(a)
-        arc(pale,[[.281*x,.547,.299*z],[.364*x,.215,.343*z],[.588*x,.091,.521*z],[.626*x,.216,.605*z]],[.138,.127,.078,.007])
         o(fur,x*.43,.594,z*.363,.181,.214,.186)
         o(jewel,x*.488,.582,z*.5,.05,.059,.053)
       }
@@ -233,12 +259,12 @@ export function creature(type,elite=0){
       }
     }
   })
-  body.userData.float=floaters.includes(type)
+  const legs=rig(type,elite,fur,pale)
   body.castShadow=true
   const group=new T.Group()
-  group.add(body,shadow(2.01,1.517))
+  group.add(body,...legs,shadow(2.01,1.517))
   group.scale.setScalar(elite?1.32:.956)
-  return {group,body}
+  return {group,body,legs,phase:0,motion:0}
 }
 export function ore(){
   const m=sculpt('ore',(o,part)=>{

@@ -1,5 +1,5 @@
 import {syncCatalog} from './catalog.js'
-import {createGame,savePlayer} from './game.js'
+import {createGame,savePlayer,resumeIdle,idleText} from './game.js'
 export const load=(key,def)=>{try{return JSON.parse(localStorage.getItem('reo.'+key))??def}catch{return def}}
 export const store=(key,value)=>{try{localStorage.setItem('reo.'+key,JSON.stringify(value))}catch{}}
 export function connect(onEvent){
@@ -9,13 +9,13 @@ export function connect(onEvent){
   const client={state:null,id:null,mode:'connecting',wallet:null,send,tick}
   function send(msg){
     if(game){
-      if(msg.cmd==='say')onEvent({id:p.id,kind:'chat',name:p.name,text:msg.text})
-      else game.input(p,msg)
+      game.input(p,msg)
     }else if(socket?.readyState===1)socket.send(JSON.stringify(msg))
   }
   function update(s){
     if(s.patch){
       const state=client.state
+      state.sky=s.sky
       for(const key of ['players','enemies','nodes']){
         for(const entity of s[key]){
           const i=state[key].findIndex(v=>v.id===entity.id)
@@ -35,12 +35,15 @@ export function connect(onEvent){
   }
   function offline(){
     game=createGame()
-    client.wallet=p
     client.id='solo'
-    p=game.add(client.id,load('solo',{}))
+    const saved=load('solo',{}),result=resumeIdle(saved)
+    client.wallet=p=game.add(client.id,saved)
+    persist()
     client.mode='solo'
     update(game.snapshot())
-    addEventListener('pagehide',persist)
+    if(result)game.events.push({id:p.id,kind:'loot',x:0,z:0,text:idleText(result)})
+    addEventListener('pagehide',()=>{if(p.config.idle)p.offlineSince=Date.now();persist()})
+    addEventListener('pageshow',()=>{p.offlineSince=0})
   }
   function open(){
     socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/world')
