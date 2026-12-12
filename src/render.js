@@ -1,0 +1,230 @@
+import * as T from 'three'
+import {landscape} from './scenery.js'
+import {makeAvatar,animate} from './avatar.js'
+import {drone,creature,ore} from './creatures.js'
+import {light,shadow} from './light.js'
+import {dist,clamp,river,bridges} from './world.js'
+import {rng} from './terrain.js'
+import {impact} from './combat.js'
+import {camping} from './camp.js'
+import {effects} from './effects.js'
+
+const mix=T.MathUtils.lerp
+const vector=new T.Vector3()
+const view=()=>{
+  const camera=new T.OrthographicCamera(-1,1,1,-1,.1,88)
+  camera.position.set(0,0,26)
+  camera.lookAt(0,0,0)
+  return camera
+}
+function look(cam,x,y,z,yaw,elev){
+  const r=27*Math.cos(elev)
+  cam.position.set(x+r*Math.sin(yaw),y+27*Math.sin(elev),z+r*Math.cos(yaw))
+  cam.lookAt(x,y,z)
+  cam.updateMatrixWorld()
+}
+function fit(cam,w,h,size){
+  cam.left=-(cam.right=size*w/h*.5)
+  cam.bottom=-(cam.top=size*.5)
+  cam.updateProjectionMatrix()
+}
+function ring(size,thick,col,opacity=.84,arc=Math.PI*2){
+  const m=new T.Mesh(new T.RingGeometry(size-thick,size,64,1,0,arc),new T.MeshBasicMaterial({
+    color:col,side:T.DoubleSide,transparent:true,opacity,depthWrite:false}))
+  m.rotation.x=-Math.PI/2
+  return m
+}
+export function createView(canvas){
+  const touch=matchMedia('(pointer: coarse)').matches||innerWidth<720
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'})
+  const world=new T.Scene(),camera=view()
+  world.background=new T.Color('#747da3')
+  world.fog=new T.Fog(0x8380a9,28.7,49)
+  const key=light(world,true)
+  renderer.shadowMap.type=T.PCFSoftShadowMap
+  renderer.shadowMap.enabled=!touch
+  const cull=landscape(world,touch)
+  const actors=new Map(),mobs=[],crystals=[]
+  const pointer=ring(.48,.072,0xffffff),select=ring(.87,.027,0xfffdf5)
+  const friend=drone(),petShade=shadow(.947,.619)
+  const wave=ring(1,.063,0x57e6ff)
+  const sparks=[]
+  const rand=rng(73)
+  for(let i=0;i<668;i++)sparks.push(rand()*76-38,.23+rand()*2.12,rand()*86-56)
+  const dots=new T.BufferGeometry()
+  dots.setAttribute('position',new T.Float32BufferAttribute(sparks,3))
+  const dust=new T.Points(dots,new T.PointsMaterial({color:0x9efff5,size:.049,transparent:true,opacity:.83,depthWrite:false}))
+  world.add(dust,select,friend,petShade,pointer,wave)
+  wave.visible=pointer.visible=false
+  const ray=new T.Raycaster(),floor=new T.Plane(new T.Vector3(0,1,0),0)
+  const studio=new T.Scene(),studioCam=view(),studioShade=shadow(3.74,1.74,.34)
+  const particles=effects(world)
+  studio.add(studioShade)
+  light(studio)
+  const options={quality:touch?'low':'high',zoom:1,yaw:0,studio:false,angle:0,pose:'idle',elevation:0}
+  let time=0,sw=0,sh=0,marker=-20,pulse=-20,preview,portrait,viewID,botX=1.27,botZ=.06,heading=0
+  function resize(){
+    sw=innerWidth;sh=innerHeight
+    const scale=options.quality==='low'?Math.min(1.34,devicePixelRatio):Math.min(1.85,devicePixelRatio)
+    renderer.setPixelRatio(Math.min(scale,Math.sqrt(3200000/(sw*sh))))
+    renderer.setSize(sw,sh,false)
+    renderer.shadowMap.enabled=options.quality==='high'
+  }
+  resize()
+  window.addEventListener('resize',resize)
+  function place(x,z,y=0){
+    const v=vector.set(x,y,z).project(camera)
+    return {x:sw*(1+v.x)/2,y:sh*(1-v.y)/2}
+  }
+  function unproject(x,y){
+    ray.setFromCamera({x:2*x/sw-1,y:1-2*y/sh},camera)
+    return ray.ray.intersectPlane(floor,new T.Vector3())
+  }
+  function markerAt(p){
+    pointer.position.set(p.x,.143,p.z)
+    marker=time
+  }
+  function effect(ev){
+    particles.emit(ev,time)
+    if(ev.kind==='pulse'||ev.kind==='heal'||ev.kind==='level'){
+      wave.position.set(ev.x,.137,ev.z)
+      wave.material.color.set(ev.kind==='pulse'?0x6adeff:ev.kind==='heal'?0x81ffac:0xffde55)
+      pulse=time
+    }
+  }
+  const outfitId=p=>[p.suit,p.skin,p.hairId,p.haircut,p.faceId,...p.gear].join(':')
+  function updatePortrait(p,dest){
+    if(portrait===outfitId(p))return
+    portrait=outfitId(p)
+    preview?.dispose()
+    preview=makeAvatar(p)
+    studio.add(preview.group)
+    studioShade.visible=false
+    preview.group.rotation.y=.257
+    const size=Math.min(220,Math.floor(Math.min(sw,sh)*renderer.getPixelRatio()))
+    renderer.setViewport(0,0,size/renderer.getPixelRatio(),size/renderer.getPixelRatio())
+    fit(studioCam,1,1,2.13)
+    look(studioCam,0,4.641,0,0,.048)
+    renderer.render(studio,studioCam)
+    dest.getContext('2d').drawImage(canvas,0,canvas.height-size,size,size,0,0,dest.width,dest.height)
+    renderer.setViewport(0,0,sw,sh)
+    studioShade.visible=true
+  }
+  function showStudio(dt,dest){
+    const w=dest.width,h=dest.height
+    const scale=Math.min(1,canvas.width/w,canvas.height/h),dpr=renderer.getPixelRatio()
+    renderer.setViewport(0,0,w*scale/dpr,h*scale/dpr)
+    fit(studioCam,w,h,Math.max(6.41,3.86*h/w))
+    look(studioCam,0,2.65,0,0,options.elevation||.065)
+    preview.group.rotation.y=options.angle
+    animate(preview,options.pose,time,dt,(time*.98)%1)
+    renderer.render(studio,studioCam)
+    const c=dest.getContext('2d')
+    c.clearRect(0,0,w,h)
+    c.drawImage(canvas,0,canvas.height-h*scale,w*scale,h*scale,0,0,w,h)
+    renderer.setViewport(0,0,sw,sh)
+  }
+  function draw(s,id,dt,avatar,studioCanvas){
+    const p=s.players.find(v=>v.id===id)
+    if(!p)return
+    time+=dt
+    updatePortrait(p,avatar)
+    if(options.studio&&studioCanvas)showStudio(dt,studioCanvas)
+    if(!actors.has(id)||viewID!==id){viewID=id;botX=p.x+1.28;botZ=p.z-.11}
+    for(const [id,a] of actors) if(!s.players.some(v=>v.id===id)){
+      a.dispose()
+      actors.delete(id)
+    }
+    const factor=1-Math.exp(-dt*20)
+    for(const v of s.players){
+      const lite=options.quality==='low'||id!==v.id
+      const holding=!!v.tablet&&v.pose==='idle'&&!v.dead
+      const style=outfitId(v)+lite+holding
+      let a=actors.get(v.id)
+      if(!a||a.style!==style){
+        a?.dispose()
+        a=makeAvatar({...v,lite,holding})
+        a.style=style;a.tilt=.24
+        a.group.scale.setScalar(.515)
+        a.group.rotation.y=v.yaw
+        a.group.position.set(v.x,0,v.z)
+        a.group.add(shadow(3.36,1.85,.44))
+        actors.set(v.id,a)
+        world.add(a.group)
+      }
+      const g=a.group
+      g.visible=v.id===id||dist(p,v)<Math.max(18,24/options.zoom)
+      if(!g.visible)continue
+      const delta=v.yaw-g.rotation.y
+      g.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*factor
+      const snap=dist(v,g.position)>2.6
+      g.position.x=mix(g.position.x,v.x,snap?1:factor)
+      g.position.z=mix(g.position.z,v.z,snap?1:factor)
+      g.position.y= Math.abs(v.z-river(v.x))<2.37&&bridges.some(b=>Math.abs(v.x-b)<1.55)?.11:0
+      const resting=camping(a,v,world,dt,heading)
+      const action=v.dead?'death':v.hit>0&&v.pose!=='attack'?'hit':resting?(a.fold>.32?'walk':'cast'):holding?'tablet':v.pose
+      animate(a,action,time,dt,resting?a.fold*2:v.dead?Math.min(1,(3-v.dead)*1.34):v.time?1-v.action/v.time:0)
+      impact(a,action,v.time?1-v.action/v.time:0)
+      a.mesh.material.emissive.setHex(v.hit>0?0x882212:0)
+    }
+    const hero=actors.get(id).group
+    const {x,y,z}=hero.position
+    const vh=Math.max(8.68,Math.min(10.58,16.4*sh/sw),sw/sh<.74?11.6:10.18)/options.zoom
+    fit(camera,sw,sh,vh)
+    world.fog.far=49+Math.max(0,vh-11)
+    const range=Math.max(19,Math.hypot(camera.right,camera.top*1.94)+4)
+    heading=mix(heading,options.yaw,1-Math.exp(-dt*9))
+    look(camera,x,1.127,z,heading,.543)
+    cull(x,z,heading,camera.right,camera.top)
+    key.position.set(x-8,14,z+7)
+    key.target.position.set(x,0,z)
+    select.position.set(x,y+.015,z)
+    select.visible=!p.dead
+    select.scale.setScalar(1+.042*Math.sin(time*2.53))
+    const lag=1-Math.exp(-dt*4)
+    botX=mix(botX,x+1.339*Math.cos(heading),lag)
+    botZ=mix(botZ,z-.089-1.339*Math.sin(heading),lag)
+    friend.position.set(botX,1.474+.097*Math.sin(time*2.43),botZ)
+    friend.rotation.set(.02,heading-.349+.17*Math.sin(time*1.51),.095*Math.cos(time*2.43))
+    petShade.position.set(botX,y+.017,botZ)
+    wave.visible=time-pulse<.68
+    wave.scale.setScalar(.83+(time-pulse)*5.77)
+    wave.material.opacity=clamp(1-(time-pulse)*1.5,0,1)
+    pointer.visible=time-marker<1
+    pointer.material.opacity=clamp(1-(time-marker),0,1)
+    pointer.scale.setScalar(1+Math.sin((time-marker)*9)*.218)
+    dust.position.set(Math.sin(time*.65)*.38,Math.cos(time*.83)*.33,0)
+    for(const m of s.enemies){
+      if(dist(p,m)>range+2&&!mobs[m.id])continue
+      if(!mobs[m.id]){
+        mobs[m.id]=creature(m.species,m.elite)
+        world.add(mobs[m.id].group)
+        mobs[m.id].group.position.set(m.x,0,m.z)
+      }
+      const {group,body}=mobs[m.id]
+      group.visible=(m.hp>0||m.dead>m.respawn-.32)&&dist(p,m)<range
+      if(!group.visible)continue
+      group.position.lerp(vector.set(m.x,0,m.z),factor)
+      group.rotation.y=m.yaw
+      body.material.emissive.setHex(m.hit>0?0xb54635:0)
+      const spring=Math.sin(time*4+m.id)
+      body.position.y=body.userData.float?.27+spring*.136:.026+.104*Math.max(0,spring)
+      const scale=m.hp>0?1:Math.max(0,(m.dead-m.respawn+.32)/.32)
+      body.scale.set(scale,scale*(1+spring*.065-(m.hit>0?.179:0)),scale)
+      body.position.y+=(1-scale)*.49
+      body.rotation.x=m.cool>1.37?.39:0
+    }
+    for(const n of s.nodes){
+      if(!crystals[n.id]){
+        const m=crystals[n.id]=ore()
+        world.add(m)
+        m.position.set(n.x,0,n.z)
+      }
+      crystals[n.id].visible=n.time<=0&&dist(p,n)<range
+      crystals[n.id].material.emissive.setScalar(.056+.039*Math.sin(time*3+n.id))
+    }
+    particles.update(time,p,s.nodes)
+    renderer.render(world,camera)
+  }
+  return {draw,options,resize,place,unproject,markerAt,effect,actors,renderer}
+}

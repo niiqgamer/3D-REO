@@ -1,0 +1,75 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {mkdtempSync,unlinkSync,rmdirSync,readdirSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {setTimeout as delay} from 'node:timers/promises'
+import WebSocket from 'ws'
+
+async function waitFor(test){
+  for(let i=0;i<130;i++){
+    if(test())return
+    await delay(50)
+  }
+  assert.fail('timed out waiting for server')
+}
+
+test('two clients see movement, loot, chat, disconnect and restored progress',async t=>{
+  const db=mkdtempSync(join(tmpdir(),'reo-test-'))
+  const server=spawn(process.execPath,['server.mjs'],{env:{...process.env,HOST:'127.0.0.1',PORT:'0',REO_DATA:db},windowsHide:true})
+  const clients=[]
+  t.after(async()=>{
+    for(const c of clients)c.terminate()
+    const done=once(server,'exit')
+    server.kill()
+    await done
+    for(const path of readdirSync(db))unlinkSync(join(db,path))
+    rmdirSync(db)
+  })
+  const [line]=await once(server.stdout,'data')
+  const url=line.toString().trim().split(' ').pop()
+  async function connect(token){
+    const ws=new WebSocket(url.replace('http','ws')+'/world')
+    clients.push(ws)
+    const memo={ws,players:new Map(),nodes:new Map(),events:[],send:data=>ws.send(JSON.stringify(data))}
+    ws.on('message',raw=>{
+      const state=JSON.parse(raw)
+      if(state.id)return Object.assign(memo,state)
+      if(state.online)for(const id of memo.players.keys())if(!state.online.includes(id))memo.players.delete(id)
+      for(const p of state.players)memo.players.set(p.id,p)
+      for(const n of state.nodes)memo.nodes.set(n.id,n)
+      memo.events.push(...state.events)
+    })
+    await once(ws,'open')
+    memo.send({cmd:'join',token})
+    await waitFor(()=>memo.players.has(memo.id))
+    return memo
+  }
+  const a=await connect(),b=await connect()
+  await waitFor(()=>a.players.has(b.id))
+  assert.notEqual(a.token,b.token)
+  assert.equal(a.catalog.monsters.length,24)
+  a.send({cmd:'tablet',open:true})
+  a.send({cmd:'gear',id:2,equip:true})
+  await waitFor(()=>b.players.get(a.id)?.tablet&&b.players.get(a.id).gear.includes(2))
+  a.send({cmd:'tablet',open:false})
+  a.send({cmd:'look',name:'RARA',suit:2})
+  a.send({cmd:'say',text:'ดูแร่ที่สะพาน'})
+  a.send({cmd:'collect',id:0})
+  await waitFor(()=>b.players.get(a.id)?.stone===1)
+  assert.equal(b.players.get(a.id).name,'RARA')
+  assert.ok(b.players.get(a.id).z<-7)
+  assert.ok(b.nodes.get(0).time>0)
+  assert.ok(b.events.some(e=>e.kind==='chat'&&e.text==='ดูแร่ที่สะพาน'))
+  a.ws.close()
+  await waitFor(()=>!b.players.has(a.id))
+  const back=await connect(a.token),p=back.players.get(back.id)
+  assert.equal(p.xp,12)
+  assert.equal(p.stone,1)
+  assert.equal(p.suit,2)
+  assert.ok(p.gear.includes(2))
+  assert.ok(!p.tablet)
+  assert.equal(p.name,'RARA')
+})

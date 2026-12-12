@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#696681">
+<title>REO · 3D V3 — Rara Earth Online</title>
+<link rel="icon" href="public/reo.svg">
+<link rel="stylesheet" href="public/style.css">
+<link rel="stylesheet" href="public/tablet.css">
+<link rel="stylesheet" href="public/v3.css">
+</head>
+<body>
+<canvas id="game" aria-label="Rara Earth Online"></canvas>
+<div id="load"><img src="public/reo.svg" width="72" alt="">กำลังเตรียมยานสำรวจ…</div>
+<main id="hud" hidden>
+  <div id="labels"></div>
+  <aside id="left">
+    <button class="profile paper" id="profile" aria-label="ตัวละครและชุดสำรวจ">
+      <span class="portrait"><canvas id="avatar" width="192" height="192"></canvas><span id="lv"></span></span>
+      <span class="stats">
+        <span class="identity"><strong id="playerName">REO</strong><small id="jobName">Beginner</small></span>
+        <span class="gauge health"><i></i><b data-icon="heart"></b><span id="hp">100 / 100</span></span>
+        <span class="gauge exp"><i></i><b>XP</b><span id="xp">0 / 60</span></span>
+      </span>
+    </button>
+    <button id="quest" class="glass">
+      <span class="qgem" data-icon="crystal"></span>
+      <span><strong id="qtitle">ภารกิจสำรวจ</strong><span id="qdesc">เก็บ Rare Earth Stone</span></span>
+      <b id="qcount">0/3</b>
+      <span class="arrow" data-icon="next"></span>
+    </button>
+  </aside>
+  <aside id="right">
+    <button class="paper circle" id="audio" aria-label="เสียง" data-icon="audio"></button>
+    <button class="paper circle" id="settings" aria-label="ตั้งค่าและวิธีเล่น" data-icon="settings"></button>
+    <button id="radar" aria-label="แผนที่">
+      <canvas id="minimap" width="336" height="336"></canvas>
+      <b id="north">N</b><strong id="location"></strong>
+    </button>
+  </aside>
+  <div id="notices" aria-live="polite"></div>
+  <nav id="tools">
+    <button class="paper circle" id="bag" aria-label="กระเป๋า" data-icon="bag"><kbd>B</kbd></button>
+    <button class="paper circle" id="skills" aria-label="สกิล" data-icon="skills"><kbd>K</kbd><span id="sp" hidden></span></button>
+    <button class="paper circle" id="sit" aria-label="กางหรือเก็บเต็นท์" data-icon="sit"><kbd>X</kbd></button>
+    <button class="paper circle" id="chat" aria-label="แชต" data-icon="chat"></button>
+  </nav>
+  <div id="tip" class="glass"></div>
+  <div id="pad"><i></i></div>
+  <button id="action" class="glass" hidden></button>
+  <section id="actions">
+    <button id="heal" class="power" data-icon="heal" aria-label="ฟื้นพลัง"><span></span><kbd>2</kbd></button>
+    <button id="pulse" class="power" data-icon="pulse" aria-label="Nova Pulse"><span></span><kbd>1</kbd></button>
+    <button id="attack" class="power" data-icon="fist" aria-label="โจมตี"><span></span><kbd>Space</kbd></button>
+  </section>
+  <div id="respawn" hidden></div>
+</main>
+<dialog id="panel"><div class="title"><h2></h2><button id="close" aria-label="ปิด" data-icon="close"></button></div><div id="body"></div></dialog>
+<script src="public/reo.js"></script>
+</body>
+</html>

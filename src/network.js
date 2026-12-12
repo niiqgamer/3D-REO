@@ -1,0 +1,81 @@
+import {syncCatalog} from './catalog.js'
+import {createGame,savePlayer} from './game.js'
+export const load=(key,def)=>{try{return JSON.parse(localStorage.getItem('reo.'+key))??def}catch{return def}}
+export const store=(key,value)=>{try{localStorage.setItem('reo.'+key,JSON.stringify(value))}catch{}}
+export function connect(onEvent){
+  let game,socket,p,token=load('guest',null),retries=0,retryAt=0,acc=0,lastSave=''
+  try{token=sessionStorage.getItem('reo.tab')||token}catch{}
+  const solo=location.protocol==='file:'||location.search.includes('solo')
+  const client={state:null,id:null,mode:'connecting',wallet:null,send,tick}
+  function send(msg){
+    if(game){
+      if(msg.cmd==='say')onEvent({id:p.id,kind:'chat',name:p.name,text:msg.text})
+      else game.input(p,msg)
+    }else if(socket?.readyState===1)socket.send(JSON.stringify(msg))
+  }
+  function update(s){
+    if(s.patch){
+      const state=client.state
+      for(const key of ['players','enemies','nodes']){
+        for(const entity of s[key]){
+          const i=state[key].findIndex(v=>v.id===entity.id)
+          if(i<0)state[key].push(entity)
+          else state[key][i]=entity
+        }
+      }
+      state.players=state.players.filter(p=>s.online.includes(p.id))
+    }else client.state=s
+    for(const e of s.events)onEvent(e)
+  }
+  function persist(){
+    if(!game)return
+    const data=savePlayer(p),raw=JSON.stringify(data)
+    if(lastSave!==raw)store('solo',data)
+    lastSave=raw
+  }
+  function offline(){
+    game=createGame()
+    client.wallet=p
+    client.id='solo'
+    p=game.add(client.id,load('solo',{}))
+    client.mode='solo'
+    update(game.snapshot())
+    addEventListener('pagehide',persist)
+  }
+  function open(){
+    socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/world')
+    socket.onopen=()=>send({cmd:'join',token})
+    socket.onmessage=({data})=>{
+      const s=JSON.parse(data)
+      if(s.id){
+        syncCatalog(s.catalog)
+        client.wallet=s.wallet
+        client.id=s.id
+        client.mode='online'
+        if(!token||!load('guest',null)||token===s.token&&load('guest',null)===token)store('guest',s.token)
+        try{sessionStorage.setItem('reo.tab',s.token)}catch{}
+        token=s.token
+        retries=0
+      }else update(s)
+    }
+    socket.onclose=()=>{
+      if(!client.state&&++retries>=2){offline();return}
+      client.mode='reconnecting'
+      retryAt=performance.now()+1500
+    }
+  }
+  function tick(dt){
+    if(game){
+      acc+=dt
+      while(acc>=1/60){game.step(1/60);acc-=1/60}
+      update(game.snapshot())
+      persist()
+    }else if(retryAt&&performance.now()>retryAt){
+      retryAt=0
+      open()
+    }
+  }
+  if(solo)offline()
+  else open()
+  return client
+}
