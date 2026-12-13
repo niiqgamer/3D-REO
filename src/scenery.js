@@ -337,6 +337,8 @@ export function landscape(scene,lite){
         if(Math.abs(cx*cs-cz*sn)>width+cell.r+2||Math.abs(cx*sn+cz*cs)>height*1.94+cell.r*2+2)continue
         for(const item of cell.items){
           const dx=item.x-x,dz=item.z-z
+          // Hide perimeter cliffs between the camera and the playable edge.
+          if(item.r>=4.2&&(Math.abs(item.x)>=40||item.z>=33||item.z<=-60)&&dx*sn+dz*cs>0)continue
           const margin=item.r+(cast?1.07:.45)
           if(Math.abs(dx*cs-dz*sn)>width+margin||Math.abs((item.y-1.127)*.856-(dx*sn+dz*cs)*.517)>height+margin)continue
           const c=item.cluster

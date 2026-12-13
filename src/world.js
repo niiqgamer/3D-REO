@@ -51,6 +51,7 @@ for(let i=0;i<258;i++){
   ;(i%3===1?rocks:trees).push([x,z,.74+(i%11)*.057])
 }
 export const obstacles=[[-4.62,-3.98,2.47],[-2.17,-3.33,.72],[5.41,-2.42,.45],[-3.62,-1.91,.47],
+  ...[-4.32,4.32].flatMap(x=>[78,84,92,98].map(z=>[x,z,.87])),
   ...houses.map(([x,z])=>[x,z,2.28]),
   ...trees.map(([x,z,s])=>[x,z,s*.582]),...rocks.map(([x,z,s])=>[x,z,s*.83])]
 // Keep collision checks local, including during path searches across the river.

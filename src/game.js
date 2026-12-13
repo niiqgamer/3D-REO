@@ -1,5 +1,5 @@
 import {catalog,power,bonus,starter,compatible} from './catalog.js'
-import {LAB,safe,zoneId,advance,dist,deposits,nests,route,allowed,portals,mapId} from './world.js'
+import {LAB,safe,zoneId,advance,dist,deposits,nests,route,allowed,portals} from './world.js'
 import {climate,maxSP,skillXP,tonics,autoSettings,nextSlot,attackScale,lootScale,recoveryKeys,tentColors} from './field.js'
 export const XP=lv=>60+(lv-1)*36
 export const maxHP=lv=>100+(lv-1)*12
@@ -248,8 +248,9 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
   function say(p,a){
     const now=clock(),channel=a.channel??'area'
     if(typeof a.text!=='string'||!['world','area','party','guild'].includes(channel))return
-    const group=['party','guild'].includes(channel)?p[channel]:undefined
-    if(group===''||group===null)return
+    const shared=['party','guild'].includes(channel)
+    const group=shared?p[channel]:undefined
+    if(shared&&!group)return
     const text=a.text.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,100)
     if(!text)return
     if(channel==='world'){
@@ -266,7 +267,13 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     if(cmd==='say')return say(p,a)
     if(cmd==='config'&&a.config&&typeof a.config==='object'){
       p.config=autoSettings(a.config,db)
-      if(p.running){stop(p);p.selected=null;p.searchAt=0}
+      if(p.running){
+        stop(p);p.selected=null;p.searchAt=0
+        if(p.config.mode===1&&!p.config.active.some(i=>i!==null)){
+          p.running=false
+          emit(p,'ลงทะเบียน Active Skills ก่อน')
+        }
+      }
       return
     }
     if(cmd==='tent'&&Number.isInteger(id)&&tentColors[id])p.tent=id
@@ -410,7 +417,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
       p.pose=p.sit?'sit':'idle'
       if(target||v){
         const yaw=target?angle(p,target):Math.atan2(v.x,v.z)
-        let stride=dt*1.3*(run?4.72:2.54)*(100+bonus(p,'speed',db))/105
+        const stride=dt*1.3*(run?4.72:2.54)*(100+bonus(p,'speed',db))/105
         p.yaw=yaw
         if(target&&dist(p,target)<=stride){
           p.x=target.x;p.z=target.z;p.path.shift()
@@ -419,7 +426,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
           advance(p,Math.sin(yaw)*stride,Math.cos(yaw)*stride)
           if(target&&dist(p,target)>=before-1e-6)p.path=route(p,p.path.at(-1))
         }
-        if(dist(p,portals[p.area])<1.32){
+        if(!p.running&&!p.task&&dist(p,portals[p.area])<1.32){
           stop(p);p.running=false;p.selected=null
           p.area=1-p.area
           p.x=0;p.z=p.area?81:23
@@ -433,14 +440,14 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     for(const m of enemies){
       if(m.dead){
         m.dead=Math.max(0,m.dead-dt)
-        if(!m.dead)Object.assign(m,{x:m.homeX,z:m.homeZ,hp:m.max,hit:0,target:null})
+        if(!m.dead)Object.assign(m,{x:m.homeX,z:m.homeZ,hp:m.max,hit:0,target:null,walking:false,roam:null,pause:1})
         continue
       }
       m.cool=Math.max(0,m.cool-dt)
       m.hit=Math.max(0,m.hit-dt)
       let prey=players.get(m.target)
       const base={x:m.homeX,z:m.homeZ},definition=db.monsters[m.type]
-      const valid=p=>!p.dead&&!safe(p)&&zoneId(p)===definition.zone&&dist(p,base)<8.5
+      const valid=p=>!p.area&&!p.dead&&!safe(p)&&zoneId(p)===definition.zone&&dist(p,base)<8.5
       if(!prey||!valid(prey)){prey=null;m.target=null}
       m.walking=false
       if(!prey){

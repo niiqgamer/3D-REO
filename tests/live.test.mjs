@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {spawn} from 'node:child_process'
+import {spawn,execFileSync} from 'node:child_process'
 import {once} from 'node:events'
 import {mkdtempSync,unlinkSync,rmdirSync,readdirSync} from 'node:fs'
 import {join} from 'node:path'
@@ -63,8 +63,14 @@ test('two clients see movement, loot, chat, disconnect and restored progress',as
   assert.ok(b.players.get(a.id).z<-7)
   assert.ok(b.nodes.get(0).time>0)
   assert.ok(b.events.some(e=>e.kind==='chat'&&e.text==='ดูแร่ที่สะพาน'))
+  assert.equal(b.players.get(a.id).config,undefined)
+  assert.ok(!b.events.some(e=>e.kind==='xp'))
+  a.send({cmd:'say',channel:'world',text:'first shout'})
+  await waitFor(()=>b.events.some(e=>e.text==='first shout'))
   a.ws.close()
   await waitFor(()=>!b.players.has(a.id))
+  const operator=(...args)=>execFileSync(process.execPath,['tools/db.mjs',...args],{env:{...process.env,REO_DATA:db},windowsHide:true})
+  operator('group','RARA','party','Rangers')
   const back=await connect(a.token),p=back.players.get(back.id)
   assert.equal(p.xp,12)
   assert.equal(p.stone,1)
@@ -72,4 +78,12 @@ test('two clients see movement, loot, chat, disconnect and restored progress',as
   assert.ok(p.gear.includes(2))
   assert.ok(!p.tablet)
   assert.equal(p.name,'RARA')
+  assert.equal(p.party,'Rangers')
+  assert.ok(p.worldUntil>Date.now())
+  back.send({cmd:'say',channel:'world',text:'too soon'})
+  back.send({cmd:'say',channel:'party',text:'group only'})
+  await waitFor(()=>back.events.some(e=>e.text==='group only'))
+  operator('announce','gm','all tabs')
+  await waitFor(()=>[back,b].every(c=>c.events.some(e=>e.channel==='gm'&&e.text==='all tabs')))
+  assert.ok(!b.events.some(e=>['too soon','group only'].includes(e.text)))
 })
