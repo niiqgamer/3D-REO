@@ -1,5 +1,5 @@
 import {catalog} from './catalog.js'
-import {glove,elementTag} from './gear-art.js'
+import {tabletHands,elementTag} from './gear-art.js'
 import {icon} from './icons.js'
 import {modes,tentColors,candidates,recoveryKeys,autoSettings} from './field.js'
 import {art,title} from './hud.js'
@@ -15,7 +15,7 @@ export function openApp(tent,client,self,show,close){
   const name=tent?'My Tent':'Auto Setting'
   const cfg=autoSettings(self().config)
   show('tablet',name,`
-    ${glove(false)}${glove(true)}
+    ${tabletHands}
     <div class="case"><div class="screen app">
       <header><h2>${icon(tent?'sit':'settings')}${name}</h2>
       <nav>${tabs.map((t,i)=>`<button data-page="${i}">${t}</button>`).join('')}</nav>
@@ -55,7 +55,7 @@ export function openApp(tent,client,self,show,close){
       <div class="colors">${tentColors.map((c,i)=>`<button data-color="${i}" aria-label="สีเต็นท์ ${i+1}" style="background:${i?c:'#ffe3be'}" aria-pressed="${color===i}"></button>`).join('')}</div></div>`
   }
   function basic(){
-    const row=(key,label)=>`<section><h3>${label}</h3><div class="registerRow">${cfg[key].map((id,i)=>`<button class="slot" data-pick="${key}-${i}" title="${id===null?label+' '+(i+1):escape(title(id))}"><kbd>${i+1}</kbd>${id===null?'＋':art(id)}</button>`).join('')}</div></section>`
+    const row=(key,label)=>`<section><h3>${label}</h3><div class="registerRow">${cfg[key].map((id,i)=>`<button class="slot" data-pick="${key}-${i}" data-hint="${id===null?label+' '+(i+1):escape(title(id))}" aria-label="${id===null?label+' '+(i+1):escape(title(id))}"><kbd>${i+1}</kbd>${id===null?'＋':art(id)}</button>`).join('')}</div></section>`
     return `<div class="row"><h3>รูปแบบการต่อสู้</h3><button class="main" id="mode">${modes[cfg.mode]} ↻</button></div>
     ${toggle('pickup','เก็บของอัตโนมัติ',cfg.pickup)}
     ${row('active','Active Skills')}${row('buff','Buff Skills')}${row('item','Item Buff')}

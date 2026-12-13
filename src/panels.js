@@ -42,6 +42,7 @@ export function panels(view,client,self,notice,sound,audio){
     body.innerHTML=''
   }
   dialog.onclick=e=>{
+    if(e.target.closest('#skins'))return
     const r=dialog.getBoundingClientRect()
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()
   }
@@ -121,7 +122,6 @@ export function panels(view,client,self,notice,sound,audio){
     })
   }
   function settings(){
-    const themes=['ม่วงลาเวนเดอร์','ฟ้าทะเล','เขียวมิ้นต์','ชมพูกุหลาบ','ส้มอำพัน','กรมท่า','ม่วงลายจุด','เขียวลายทาง']
     show('prefs','ตั้งค่า',`
       <nav class="choices">${['ทั่วไป','ภาพ','เสียง','บัญชี'].map((t,i)=>'<button data-pref="'+i+'">'+t+'</button>').join('')}</nav>
       <section id="graphics" class="col">
@@ -139,10 +139,11 @@ export function panels(view,client,self,notice,sound,audio){
       <details open><summary>Styles · แต่งตัวละคร</summary><div id="appearance"></div></details>
       </section>
       <section id="general" class="col">
-      <details><summary>สี My Tablet</summary><div class="themes">${themes.map((name,i)=>`<button data-theme="${i}" aria-pressed="${load('tabletTheme',0)===i}">${name}</button>`).join('')}</div></details>
       <p>กด WASD หรือปุ่มลูกศรเพื่อเดิน กด Shift ค้างเพื่อวิ่ง บนมือถือใช้จอยทางซ้าย หรือแตะพื้นเพื่อวิ่งอัตโนมัติ</p>
       <p>แตะสิ่งมีชีวิตหรือกด Space เพื่อโจมตีต่อเนื่อง เดินเพื่อยกเลิก กด 1 ใช้ Nova Pulse และ 2 ฟื้นพลัง กด X เพื่อกางหรือเก็บเต็นท์ คลิกขวาที่เต็นท์เพื่อเปลี่ยนสี ดับเบิลคลิกขวาเพื่อคืนมุมกล้อง คลิกขวาลากเพื่อหมุน ซูมด้วยล้อเมาส์หรือใช้สองนิ้วบนจอสัมผัส</p>
-      <p>แตะภารกิจเพื่อเดินไปเก็บหินหรือส่งวิจัย แตะรูปผู้เล่นหรือกด C เพื่อเปิดแท็บเล็ตและจัดอุปกรณ์</p>
+      <p>กด Z เก็บของใกล้ตัวทีละชิ้น กด F เก็บแร่หรือโต้ตอบ แตะแผนที่ย่อเพื่อเปิดแผนที่ใหญ่</p>
+      <p>B กระเป๋า · C ข้อมูลตัวละคร · V สกิล · N ภารกิจ · M แชทปาร์ตี้ · ปุ่มลูกน้ำ (,) แชทกิลด์ · Esc ตั้งค่า</p>
+      <p>เปลี่ยนสีและลายแท็บเล็ตได้ที่ปุ่มตัวอย่างสีข้างคำว่า My Tablet</p>
       <p>คลิกช่องว่างเพื่อลงทะเบียนคีย์ลัด คลิกขวาเพื่อแก้ไข แถวที่เปิดและมีคำสั่งอยู่จะใช้แทนปุ่มเดิม กดลูกศรเพื่อเดินได้ตลอด</p></section>`)
     style()
     const sections=['general','graphics','sound','account']
@@ -162,10 +163,6 @@ export function panels(view,client,self,notice,sound,audio){
     $('audio').onclick=()=>{audio.enabled=!audio.enabled;store('sound',audio.enabled);refreshSound();sound(580,822)}
     $('volume').value=audio.volume*100
     $('volume').oninput=e=>{audio.volume=+e.target.value/100;store('volume',audio.volume)}
-    for(const b of body.querySelectorAll('[data-theme]'))b.onclick=()=>{
-      store('tabletTheme',+b.dataset.theme)
-      for(const el of b.parentElement.children)el.setAttribute('aria-pressed',el===b)
-    }
     $('quality').value=o.quality
     $('quality').onchange=e=>{o.quality=e.target.value;view.resize();store('quality',o.quality)}
     $('leftTurn').onclick=()=>o.yaw-=Math.PI/4
@@ -179,7 +176,8 @@ export function panels(view,client,self,notice,sound,audio){
     $('minus').onclick=()=>setZoom(o.zoomPercent-zoomStep)
     $('plus').onclick=()=>setZoom(o.zoomPercent+zoomStep)
   }
-  const handlers={bag,skills,profile:custom,quest,settings,radar:openMap}
+  const handlers={bag,skills,profile:custom,character:()=>openDevice(1),quest,settings,radar:openMap,
+    party:()=>chat.openGroup('party'),guild:()=>chat.openGroup('guild')}
   for(const [id,fn] of Object.entries(handlers))$(id).onclick=fn
   function update(){
     chat.update()

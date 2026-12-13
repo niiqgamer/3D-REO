@@ -10,6 +10,7 @@ export function damageLabel(node,event){
   node.setAttribute('aria-label',(badge==='overload'?'โอเวอร์โหลด! ':badge?'คริติคอล! ':'')+event.text)
   const row=document.createElement('span')
   row.className='clayDigits'
+  if(event.hand!=null)row.style.translate=event.hand?'calc(55% + .35em) .15em':'calc(-55% - .35em) -.15em'
   row.setAttribute('aria-hidden','true')
   const used=new Map()
   // Alternate the leading edge and vary the relief without using gameplay RNG.

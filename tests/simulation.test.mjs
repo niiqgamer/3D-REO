@@ -69,6 +69,7 @@ test('shared PvE, contribution XP, cooldown, mob respawn',()=>{
   const g=createGame(),a=g.add(1),b=g.add(2),m=g.enemies[0]
   for(const p of [a,b]){p.x=m.x;p.z=m.z}
   g.input(a,{cmd:'attack',id:0})
+  until(g,()=>m.hp<m.max)
   const remaining=m.hp
   g.input(a,{cmd:'attack',id:0})
   assert.equal(m.hp,remaining)

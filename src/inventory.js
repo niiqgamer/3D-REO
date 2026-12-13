@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id)
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const info=[
  'โดมใสสำหรับออกสำรวจเขตสปอร์','ส่งต่อคลื่นพลังงานไปยัง Nova Pulse','เลนส์สำรวจที่ช่วยเพิ่มพลังโจมตี','รักษาอุณหภูมิเมื่อข้ามเขตสำรวจ',
- 'เสื้อสำรวจบุแผ่นรองและเป้เก็บตัวอย่าง','อุปกรณ์ประจำตัวลูกเรือ ช่วยขยายพลัง Nova Pulse','บรรจุผลึกให้ระบบฟื้นฟู Regen','กระเป๋าด้านข้างและสนับเข่าสำหรับเดินทางไกล',
+ 'เสื้อสำรวจบุแผ่นรองและเป้เก็บตัวอย่าง','ยิงลำแสงเมื่อโจมตีปกติ และเพิ่มพลัง Nova Pulse','บรรจุผลึกให้ระบบฟื้นฟู Regen','กระเป๋าด้านข้างและสนับเข่าสำหรับเดินทางไกล',
  'ช่วยเพิ่มความเร็วในการเดินและวิ่ง','เพิ่มพลังโจมตีพื้นฐาน','ปรับสมดุลการฟื้นฟูด้วย Regen','ส่ง Elite Core ในหน้า Quests เพื่อรับวงแหวน',
  'เก็บจากกลุ่มผลึกสีฟ้าแล้วนำกลับฐานเพื่อส่งวิจัย','ได้รับจากการกำจัด Elite ใช้ส่งภารกิจคลื่นผิดปกติ',
  'สลับกับ Dusk Saber ได้ในช่อง Mainhand-Gear','สลับกับ Shard Knife ได้ในช่อง Mainhand-Gear','สวมคู่กับมีดหรือดาบได้ทั้งสองแบบ'
@@ -30,7 +30,7 @@ export function inventory(self,send,tab){
       const occupied=id!==undefined
       const label=slot+' · '+(occupied?catalog.items[id].name:'ว่าง')
       const art=id??(p.job&&k===5?15:p.job&&k===6?16:k)
-      return `<button class="mount ${occupied?'on':''}" data-slot="${k}" ${occupied?'data-item="'+id+'"':''} title="${esc(label)}" aria-label="${esc(label)}">${icon(art)}</button>`
+      return `<button class="mount ${occupied?'on':''}" data-slot="${k}" ${occupied?'data-item="'+id+'"':''} data-hint="${esc(occupied?catalog.items[id].name:label)}" aria-label="${esc(label)}">${icon(art)}</button>`
     }).join('')
     document.querySelectorAll('.mount').forEach(el=>el.onclick=()=>{
       const k=+el.dataset.slot
@@ -80,7 +80,7 @@ export function inventory(self,send,tab){
       }).sort((a,b)=>sort[order](a,b)||name(a,b))
       const cell=id=>{
         const i=catalog.items[id],on=p.gear.includes(id)
-        return `<button class="stored ${on?'equipped':''}" data-item="${id}" data-gear="${id}" title="${esc(i.name)}" aria-label="${esc(i.name)}${on?' สวมอยู่':''}">${icon(id)}${i.slot?'':'<b>× '+quantity(id)+'</b>'}</button>`
+        return `<button class="stored ${on?'equipped':''}" data-item="${id}" data-gear="${id}" data-hint="${esc(i.name)}" aria-label="${esc(i.name)}${on?' สวมอยู่':''}">${icon(id)}${i.slot?'':'<b>× '+quantity(id)+'</b>'}</button>`
       }
       page.innerHTML=`<div class="filters">${categories.map((c,k)=>`<button data-filter="${k}" aria-pressed="${filter===k}">${c}</button>`).join('')}</div>
         <div class="sortRow">${filter===2?`<select id="gearSlot" aria-label="ตำแหน่งสวมใส่"><option value="">ทุกตำแหน่ง</option>${slots.map(s=>`<option ${slot===s?'selected':''}>${s}</option>`).join('')}</select>`:`<small>${bag.length} รายการ</small>`}

@@ -45,6 +45,8 @@ test('passive patrols, selection, retaliation and HP changes',()=>{
   p.x=m.x;p.z=m.z
   g.input(p,{cmd:'attack',id:m.id})
   assert.equal(p.selected,m.id)
+  assert.equal(m.target,null)
+  run(g,4)
   assert.equal(m.target,1)
   const hp=m.hp
   run(g,17)
@@ -123,6 +125,7 @@ test('counter responds to an unlisted attacker only when enabled',()=>{
     const g=createGame(),p=g.add(1),m=g.enemies[0]
     p.x=m.x;p.z=m.z
     g.input(p,{cmd:'attack',id:0})
+    run(g,4) // Let the initial beam provoke the monster before testing Auto.
     p.config=autoSettings({mode:0,all:false,counter})
     g.input(p,{cmd:'auto',on:true})
     const hp=m.hp

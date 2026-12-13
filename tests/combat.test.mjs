@@ -2,8 +2,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createGame} from '../src/game.js'
-import {catalog,power} from '../src/catalog.js'
+import {catalog,power,punchContacts} from '../src/catalog.js'
 import {canReceive} from '../src/field.js'
+import {makeAvatar,animate} from '../src/avatar.js'
 import {impact} from '../src/combat.js'
 import {effects} from '../src/effects.js'
 import {elements} from '../src/elements.js'
@@ -180,4 +181,81 @@ test('the knife has no beam and the saber trail is attached to the moving hand',
   impact(actor,'idle',.5)
   assert.ok(!actor.trace.visible)
   actor.trace.material.dispose()
+})
+
+function boxing(){
+  const g=createGame({...catalog,nests:[[4.65,-10.23,4,0]]},()=>0)
+  const p=g.add('hero',{lv:2}),m=g.enemies[0]
+  Object.assign(m,{x:4.65,z:-10.23,homeX:4.65,homeZ:-10.23,pause:8,hp:200,cool:8})
+  p.x=m.x;p.z=m.z+1.55
+  g.input(p,{cmd:'gear',id:5,equip:false})
+  g.input(p,{cmd:'attack',id:m.id})
+  return {g,p,m}
+}
+
+test('unarmed Beginner alternates a right-left pair and quicker jabs while keeping one basic attack budget',()=>{
+  const {g,p,m}=boxing()
+  const damage=power(p,0)
+  assert.equal(damage%2,1)
+  const delays=punchContacts.map(([a,b])=>b-a)
+  assert.ok(delays[1]<delays[0])
+  for(const step of [0,1,0]){
+    assert.equal(g.snapshot().players[0].punchStep,step)
+    const hp=m.hp
+    const [a,b]=punchContacts[step].map(t=>t*p.time)
+    g.step(a-.01)
+    assert.equal(m.hp,hp)
+    g.step(.01)
+    assert.equal(m.hp,hp-Math.ceil(damage/2))
+    g.step(b-a)
+    assert.equal(m.hp,hp-damage)
+    assert.deepEqual(g.snapshot().events.filter(e=>e.kind==='damage').map(e=>e.hand),[0,1])
+    g.step(catalog.skills[0].cooldown-b)
+  }
+  g.input(p,{cmd:'move',x:0,z:0})
+  g.step(2)
+  g.input(p,{cmd:'attack',id:0})
+  assert.equal(p.punchStep,0)
+  const hp=m.hp
+  g.step(.5)
+  assert.equal(m.hp,hp-damage)
+})
+
+test('movement, range, equipment and a first-hand kill cancel the second contact',()=>{
+  for(const reason of ['move','distance','reader','kill']){
+    const {g,p,m}=boxing()
+    if(reason==='kill')m.hp=1
+    g.step(.2)
+    if(reason==='move')g.input(p,{cmd:'move',x:1,z:0})
+    if(reason==='distance')m.z-=4
+    if(reason==='reader')g.input(p,{cmd:'gear',id:5,equip:true})
+    g.step(.3)
+    assert.equal(g.events.filter(e=>e.kind==='damage').length,1,reason)
+    assert.equal(p.pendingHit,null)
+    assert.equal(p.kills,Number(reason==='kill'))
+  }
+})
+
+test('the two fist effects follow the extending wrists, and the shared gather pose reaches the floor',()=>{
+  const a=makeAvatar({gear:[],lod:2})
+  const point=name=>a.bones[name].getWorldPosition(new T.Vector3())
+  for(const [step,contacts] of punchContacts.entries()){
+    a.punchStep=step
+    for(const [index,u] of contacts.entries()){
+      const s=index?1:-1
+      animate(a,'attack',0,.05,u)
+      impact(a,'attack',u)
+      assert.equal(a.trace.parent,a.bones['hand'+s])
+      assert.ok(point('grip'+s).z>point('grip'+(-s)).z+.65)
+      assert.ok(Math.abs(point('foot1').y-.3)<.02)
+    }
+  }
+  animate(a,'gather',0,.05,.53)
+  const touch=point('Middle_R_Tip')
+  assert.ok(touch.y>=0&&touch.y<.2)
+  assert.ok(touch.z>point('foot-1').z+.55)
+  assert.ok(point('hip').y<1.2)
+  animate(a,'gather',0,.05,1)
+  assert.ok(point('hip').y>2.65)
+  a.dispose()
 })

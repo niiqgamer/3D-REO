@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {orb} from './forms.js'
-import {mineralKit,combatPose,bladePose} from './combat.js'
-import {starter,strike,bladeContact} from './catalog.js'
+import {mineralKit,punchPose,bladePose,readerPose,comboPose} from './combat.js'
+import {starter,strike,attackContact} from './catalog.js'
 import {face} from './face.js'
 import {hair} from './explorer-hair.js'
 import {firstMasterCut} from './cuts.js'
@@ -101,6 +101,7 @@ export function makeAvatar({suit=0,skin=0,hairId=0,haircut=0,faceId=0,lite=false
     },
     dispose(){
       api.trace?.material.dispose()
+      api.reader?.dispose()
       api.camp?.removeFromParent()
       group.removeFromParent()
       g.userData.users--
@@ -116,6 +117,28 @@ export function makeAvatar({suit=0,skin=0,hairId=0,haircut=0,faceId=0,lite=false
 
 const mix=T.MathUtils.lerp
 const sin=Math.sin
+function gatherPose(u,set,b,f){
+  const ease=(a,z)=>T.MathUtils.smoothstep(u,a,z)
+  const crouch=ease(0,.39)-ease(.68,1)
+  const reach=ease(.14,.52)-ease(.57,.87)
+  const grip=ease(.46,.58)-ease(.84,1)
+  const tilt=.91*crouch+.3*reach
+  b.hip.position.y=mix(b.hip.position.y,hipHeight-.002-1.36*crouch-.28*reach,f)
+  b.hip.position.z=mix(b.hip.position.z,-.31*crouch+.13*reach,f)
+  set('hip')
+  set('chest',tilt,.19*crouch,.16*reach)
+  set('head',-.44*crouch,-.23*crouch,-.1*reach)
+  // Reach past the right knee, close the hand, then bring it back toward the belt.
+  set('arm-1',-.98*crouch-.48*reach,0,-.25+.14*reach)
+  set('elbow-1',-.18-.69*crouch+.69*reach-.46*grip*(1-reach),.11,.08)
+  set('hand-1',-.08*reach,-.16,.22*reach)
+  set('grip-1',0,0,.09+.91*grip)
+  set('arm1',-.29*crouch,0,.25+.51*crouch)
+  set('elbow1',-.18-.8*crouch,-.32*crouch,-.38*crouch)
+  set('hand1',.21*crouch,.14,-.21*crouch)
+  set('grip1',0,0,-.09-.26*crouch)
+  return crouch
+}
 export function animate(actor,state,t,dt,progress=0){
   if(actor.aura)actor.aura.rotation.z=t
   if(state==='a'){
@@ -123,8 +146,9 @@ export function animate(actor,state,t,dt,progress=0){
     actor.expression('smile')
     return
   }
-  const blade=state==='attack'&&!!bladeContact[actor.mode]
-  const b=actor.bones, f=blade?T.MathUtils.smoothstep(progress,0,.12):1-Math.exp(-dt*17)
+  const gather=state==='gather',combo=state==='attack'&&actor.mode==='punch'&&actor.punchStep!=null
+  const timed=gather||combo||state==='attack'&&!!attackContact[actor.mode]
+  const b=actor.bones, f=timed?T.MathUtils.smoothstep(progress,0,.12):1-Math.exp(-dt*17)
   function set(name,x=0,y=0,z=0){
     const r=b[name].rotation
     r.set(mix(r.x,x,f),mix(r.y,y,f),mix(r.z,z,f))
@@ -145,8 +169,10 @@ export function animate(actor,state,t,dt,progress=0){
   const fall=1.52*collapse,lower=fall-.27*collapse
   const fallen=thighLength*Math.cos(fall)+(shinLength+ankle)*Math.cos(lower)+.318*sin(lower)
   const base=sit?.304:die?fallen:move?hipHeight-.31+bob:hipHeight-.002
-  const lunge=blade?bladePose(actor.mode,progress,set,b,f):0
-  if(!blade){
+  const stepPhase=!timed?0:gather?gatherPose(progress,set,b,f):combo?comboPose(actor.punchStep,progress,set,b,f)
+    :actor.mode==='scan'?readerPose(progress,set,b,f):bladePose(actor.mode,progress,set,b,f)
+  const lunge=stepPhase*(gather?.35:combo?(actor.punchStep?.36:.57):actor.mode==='scan'?.32:1)
+  if(!timed){
     b.hip.position.y=mix(b.hip.position.y,base,f)
     set('hip',-fall,move?wave*.108:0,0)
     set('chest',sit?.115:hit?-.39:move?(run?.245:.114):.022+breath*.016+swing*.228,
@@ -159,12 +185,12 @@ export function animate(actor,state,t,dt,progress=0){
     const tleg=(phase+(s<0?.5:0))%1
     const flight=Math.max(0,(tleg-stance)/(1-stance))
     const lift=sin(Math.PI*flight)**2
-    const dz=blade?(s<0?lunge:0)-b.hip.position.z:stride*stance*(flight?-.5*Math.cos(Math.PI*flight):.5-tleg/stance)
-    const stepLift=blade&&s<0?.16*sin(Math.PI*lunge):0
-    const dy=blade?b.hip.position.y-ankle-stepLift:base-ankle-lift*(run?.625:.285)
+    const dz=timed?(s<0?lunge:0)-b.hip.position.z:stride*stance*(flight?-.5*Math.cos(Math.PI*flight):.5-tleg/stance)
+    const stepLift=timed&&s<0?.16*sin(Math.PI*stepPhase):0
+    const dy=timed?b.hip.position.y-ankle-stepLift:base-ankle-lift*(run?.625:.285)
     const bend=Math.acos(T.MathUtils.clamp((dy*dy+dz*dz-thighLength**2-shinLength**2)/(2*thighLength*shinLength),-1,1))
     const hip=-Math.atan2(dz,dy)-Math.atan2(shinLength*sin(bend),thighLength+shinLength*Math.cos(bend))
-    if(blade){
+    if(timed){
       set('thigh'+s,hip,0,s*(.03+.08*lunge))
       set('shin'+s,bend)
       set('foot'+s,-hip-bend,s*.115)
@@ -187,16 +213,16 @@ export function animate(actor,state,t,dt,progress=0){
         attacking*-.38,s*(sit?.12:.252+breath*.015+channel*.68+collapse*.74+swing*.167))
     set('elbow'+s,sit?-.78:move?(run?-.82:-.32):-.173-swing*.29-channel*.28,s*(sit?.48:.053),-s*.066)
     set('hand'+s,0,s*(move?.12:.14),0)
-    set('grip'+s,0,0,-s*(attack?1.02:run?.61:cast?-.19:.09))
+    set('grip'+s,0,0,-s*(actor.reader&&s<0?.83:attack?1.02:run?.61:cast?-.19:.09))
   }
-  if(!attack)b.hip.position.z=mix(b.hip.position.z,0,f)
-  else if(!blade)combatPose(actor.mode,progress,set,b,f)
+  if(!attack&&!gather)b.hip.position.z=mix(b.hip.position.z,0,f)
+  else if(!timed)punchPose(progress,set,b,f)
   for(const s of sides){
     set('BeltMount_'+side(s),Math.min(0,b['thigh'+s].rotation.x+.05)*.84)
     const eye=b['Gaze_'+side(s)]
     eye.rotation.y=mix(eye.rotation.y,move?0:.043*sin(t*1.63),f)
-    const curl=attack||run?.23:.046
+    const curl=gather?(s<0?b['grip-1'].rotation.z*.29:.05):(attack||run||(actor.reader&&s<0))?.23:.046
     for(const name of fingers)set(name+'_'+side(s)+'_Tip',0,0,-s*curl)
   }
-  actor.expression(die?'down':attack||cast||hit?'focus':(t%4.31>4.16)?'blink':'smile')
+  actor.expression(die?'down':attack||cast||hit||gather?'focus':(t%4.31>4.16)?'blink':'smile')
 }
