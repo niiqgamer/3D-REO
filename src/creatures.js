@@ -72,8 +72,15 @@ export function strideMob(mob,m,dt,time,distance){
   mob.phase+=Math.min(.3,distance)*8/group.scale.x
   mob.motion=T.MathUtils.lerp(mob.motion,m.walking?1:0,1-Math.exp(-dt*13))
   const sway=mob.motion*Math.sin(mob.phase),breath=Math.sin(time*2.6+m.id)
-  const alive=m.hp?1:Math.max(0,(m.dead-m.respawn+.32)/.32)
-  const size=(m.elite?1.32:.956)*Math.max(alive,.001)
+  const fade=m.hp?0:T.MathUtils.clamp((m.respawn-m.dead)/.45,0,1)
+  const size=(m.elite?1.32:.956)*(1-.3*fade)
+  for(const part of group.children){
+    if(part===mob.shadow)part.material.opacity=mob.shadowOpacity*(1-fade*fade)
+    else{
+      part.material.transparent=fade>0
+      part.material.opacity=1-fade*fade
+    }
+  }
   group.scale.setScalar(size)
   const flash=m.hit>0?0xb54635:0
   body.material.emissive.setHex(flash)
@@ -262,9 +269,10 @@ export function creature(type,elite=0){
   const legs=rig(type,elite,fur,pale)
   body.castShadow=true
   const group=new T.Group()
-  group.add(body,...legs,shadow(2.01,1.517))
+  const shade=shadow(2.01,1.517)
+  group.add(body,...legs,shade)
   group.scale.setScalar(elite?1.32:.956)
-  return {group,body,legs,phase:0,motion:0}
+  return {group,body,legs,shadow:shade,shadowOpacity:shade.material.opacity,phase:0,motion:0}
 }
 export function ore(){
   const m=sculpt('ore',(o,part)=>{

@@ -1,17 +1,21 @@
 import * as T from 'three'
-import {sculptCut} from './cuts.js'
+import {firstMasterCut,sculptCut} from './cuts.js'
+import {masterHair} from './master-hair.js'
 import {sides} from './explorer-rig.js'
 import {cyan as blue} from './tailor.js'
 
 const cream='#f1e5d7',navy='#51465d',lightMetal='#bbb0bc'
 
-export function hair(t,[shade,base,tip],gold,has,haircut){
+export function hair(t,[shade,base,tip],gold,has,haircut,skin,studio){
   const {module,ball,band,tuft,patch,put}=t,b='head'
   module(haircut?'Hair_'+haircut:'Hair_Explorer_Purple_01',1)
-  ball(b,shade,0,.042,-.204,.581,.532,.486,null,22,14)
-  ball(b,base,0,.312,-.112,.598,.384,.565,null,20,12)
-  if(haircut)sculptCut(t,haircut,shade,base,tip,has(0))
+  if(haircut>=firstMasterCut)masterHair(t,haircut-firstMasterCut+1,shade,base,tip,skin,has(0),studio)
   else{
+    ball(b,shade,0,.042,-.204,.581,.532,.486,null,22,14)
+    ball(b,base,0,.312,-.112,.598,.384,.565,null,20,12)
+    if(haircut)sculptCut(t,haircut,shade,base,tip,has(0))
+  }
+  if(!haircut){
     const lock=(c,points,r,d=1)=>tuft(b,c,points,r,d,11,10)
     const violet='#795391',mid=base==='#6e4a85'?violet:base
     // Nape, low overlapping locks and the swept upper layer.

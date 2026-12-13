@@ -38,15 +38,18 @@ test('slot rules and job-specific loadouts survive switching and disposal',()=>{
   assert.equal(p.gear.length,new Set(p.gear.map(i=>items[i].slot)).size)
   assert.equal(new Set(p.owned).size,p.owned.length)
 })
-test('ten cuts and faces, validated appearance fields and camp exit on movement',()=>{
+test('all cuts and faces, validated appearance fields and camp exit on movement',()=>{
   const g=createGame(),p=g.add(1)
-  assert.equal(cuts.length,10);assert.equal(faces.length,10)
-  for(let i=0;i<10;i++){
-    g.input(p,{cmd:'look',haircut:i,faceId:9-i})
-    assert.deepEqual([p.haircut,p.faceId],[i,9-i])
+  assert.equal(cuts.length,24);assert.equal(faces.length,10)
+  for(let i=0;i<cuts.length;i++){
+    const faceId=i%faces.length
+    g.input(p,{cmd:'look',haircut:i,faceId})
+    assert.deepEqual([p.haircut,p.faceId],[i,faceId])
   }
-  g.input(p,{cmd:'look',haircut:-1,faceId:10})
-  assert.deepEqual([p.haircut,p.faceId],[9,0])
+  for(const haircut of [-1,24,11.5,'12']){
+    g.input(p,{cmd:'look',haircut,faceId:10})
+    assert.deepEqual([p.haircut,p.faceId],[23,3])
+  }
   g.input(p,{cmd:'sit'});g.step(.05)
   assert.ok(p.sit)
   g.input(p,{cmd:'move',x:1,z:0})
@@ -69,7 +72,7 @@ test('migrate SQLite V2 and persist advanced equipment and looks',t=>{
   assert.equal(db.read('old').job,0)
   const g=createGame(db.data),p=g.add('x')
   g.input(p,{cmd:'job',id:1})
-  g.input(p,{cmd:'look',haircut:4,faceId:9})
+  g.input(p,{cmd:'look',haircut:23,faceId:9})
   g.input(p,{cmd:'gear',id:14,equip:true})
   assert.equal(db.read('old').scandium,0)
   assert.equal(db.read('old').yttrium,0)

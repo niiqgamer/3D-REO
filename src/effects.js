@@ -30,9 +30,9 @@ export function effects(scene){
     pool.setMatrixAt(n,spark.matrix)
     pool.setColorAt(n++,tint.setHex(color))
   }
-  function update(t,p,nodes,chest,pixelScale){
+  function update(t,p,nodes,chest,feet=p,camera){
     n=0
-    stars.update(t,chest,p.area,pixelScale)
+    stars.update(t,chest,p.area,feet,camera)
     for(const a of reflections){
       const x=(a.x+37+t*.257)%74-37,z=river(x)+a.z
       if(bridges.some(b=>Math.abs(x-b)<1.63)||Math.abs(p.x-x)>15||Math.abs(p.z-z)>14)continue

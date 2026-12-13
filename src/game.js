@@ -1,5 +1,6 @@
 import {catalog,power,bonus,starter,compatible,strike,bladeContact,attackElement,gatherSeconds} from './catalog.js'
 import {elementScale,elementalDamage} from './elements.js'
+import {cuts,faces} from './cuts.js'
 import {groundLoot,inReach} from './ground.js'
 import {LAB,safe,zoneId,advance,dist,deposits,nests,route,allowed,portals,spawnPoint} from './world.js'
 import {climate,maxSP,skillXP,tonics,autoSettings,nextSlot,attackScale,recoveryKeys,tentColors} from './field.js'
@@ -13,7 +14,8 @@ export const near=(p,arr,range=Infinity)=>arr.reduce((a,b)=>b.hp>0&&dist(p,b)<(a
 const angle=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z)
 const meleeRange=2.05
 const random=(a,b)=>a+Math.random()*(b-a)
-const lookKeys=['suit','skin','hairId','haircut','faceId']
+const lookLimits={suit:4,skin:4,hairId:3,haircut:cuts.length,faceId:faces.length}
+const lookKeys=Object.keys(lookLimits)
 export const validName=name=>typeof name==='string'&&/^[\p{L}\p{M}0-9_]{2,14}$/u.test(name)
 const initial={skillLevel:1,skillExp:0,tent:0,worldUntil:0,party:'',guild:'',config:null,stock:null,vault:null,offlineSince:0,
   scandium:0,yttrium:0,name:'REO',job:0,haircut:0,faceId:0,issued:false,lv:1,xp:0,sp:0,stone:0,research:0,ranks:[1,1,1],suit:0,skin:0,hairId:0,gear:starter,owned:Array.from({length:11},(_,i)=>i),kills:0,cores:0,cleared:[0,0,0]}
@@ -124,7 +126,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
       for(const id of m.contributors.keys()){
         const q=players.get(id)
         if(q&&!q.dead&&dist(q,m)<12){
-          if(!idle)events.push({kind:'defeat',id:q.id,privateTo:q.id,x:m.x,z:m.z,element:m.element})
+          if(!idle)events.push({kind:'defeat',id:q.id,privateTo:q.id,x:m.x,z:m.z,element:m.element,elite:m.elite})
           grant(q,definition.xp)
           q.kills++
         }
@@ -390,7 +392,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
       }
     }
     if(cmd==='look'){
-      for(const [i,k] of lookKeys.entries())if(Number.isInteger(a[k])&&a[k]>=0&&a[k]<[4,4,3,10,10][i])p[k]=a[k]
+      for(const k of lookKeys)if(Number.isInteger(a[k])&&a[k]>=0&&a[k]<lookLimits[k])p[k]=a[k]
       if(validName(a.name))p.name=a.name
     }
     if(cmd==='up'&&Number.isInteger(id)&&id>=0&&id<db.skills.length&&p.sp>0&&p.ranks[id]<db.skills[id].max_rank){

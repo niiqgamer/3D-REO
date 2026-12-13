@@ -5,6 +5,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {makeAvatar,animate} from '../src/avatar.js'
 import {starter} from '../src/catalog.js'
+import {firstMasterCut,masterCuts} from '../src/cuts.js'
 import {finishes} from '../src/tailor.js'
 
 const budgets=[[15000,25000],[7000,12000],[3000,5000]]
@@ -124,5 +125,35 @@ test('master has empty hands with or without starter bonuses and keeps style and
     assert.equal(!!parts.tablet,i===2)
     assert.ok(actor.mesh.geometry.attributes.position.array.every(Number.isFinite))
     actor.dispose()
+  }
+})
+
+test('Master Hair 001–014 keep their modules, weights and field budgets across levels of detail',()=>{
+  assert.equal(firstMasterCut,10)
+  assert.equal(masterCuts.length,14)
+  for(const id of masterCuts.keys()){
+    const haircut=firstMasterCut+id
+    for(const level of [0,1,2,'studio']){
+      const studio=level==='studio',lod=studio?0:level
+      const actor=makeAvatar({haircut,lod,studio,hairId:lod,skin:haircut%4,faceId:haircut%10})
+      const g=actor.mesh.geometry
+      const ranges=g.userData.modules['Hair_'+haircut]
+      assert.ok(ranges?.length)
+      if(!studio)assert.ok(actor.triangles<=budgets[lod][1],`cut ${haircut} LOD${lod}: ${actor.triangles}`)
+      const {position,normal,color,skinWeight}=g.attributes
+      const v=new T.Vector3(),tri=new T.Triangle()
+      for(const {start,count} of ranges){
+        for(let i=start;i<start+count;i+=3){
+          const a=g.index.getX(i),b=g.index.getX(i+1),c=g.index.getX(i+2)
+          assert.ok(tri.setFromAttributeAndIndices(position,a,b,c).getArea()>1e-12)
+          for(const j of [a,b,c]){
+            assert.ok(Math.abs(v.fromBufferAttribute(normal,j).length()-1)<1e-5)
+            assert.ok(Number.isFinite(v.fromBufferAttribute(color,j).lengthSq()))
+            assert.ok(Math.abs(skinWeight.getX(j)+skinWeight.getY(j)-1)<1e-6)
+          }
+        }
+      }
+      actor.dispose()
+    }
   }
 })

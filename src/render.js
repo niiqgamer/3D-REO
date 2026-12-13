@@ -113,7 +113,7 @@ export function createView(canvas){
     if(portrait===outfitId(p))return
     portrait=outfitId(p)
     preview?.dispose()
-    preview=makeAvatar(p)
+    preview=makeAvatar({...p,studio:true})
     studio.add(preview.group)
     studioShade.visible=false
     preview.group.rotation.y=.257
@@ -240,7 +240,7 @@ export function createView(canvas){
         mobs[m.id].group.position.set(m.x,0,m.z)
       }
       const mob=mobs[m.id],{group}=mob,wasVisible=group.visible
-      group.visible=!p.area&&(m.hp>0||m.dead>m.respawn-.32)&&dist(p,m)<range
+      group.visible=!p.area&&(m.hp>0||m.dead>m.respawn-.45)&&dist(p,m)<range
       if(!group.visible)continue
       const distance=dist(group.position,m)
       group.position.lerp(vector.set(m.x,0,m.z),!wasVisible||distance>3?1:factor)
@@ -262,7 +262,7 @@ export function createView(canvas){
       crystals[n.id].visible=!p.area&&n.time<=0&&dist(p,n)<range
       crystals[n.id].material.emissive.setScalar(.056+.039*Math.sin(time*3+n.id))
     }
-    particles.update(time,p,s.nodes,actors.get(id).bones.chest,vh/sh)
+    particles.update(time,p,s.nodes,actors.get(id).bones.chest,hero.position,camera)
     renderer.render(world,camera)
   }
   function onTent(id,x,y){

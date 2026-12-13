@@ -1,0 +1,145 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>REO • Clay Pop</title>
+<style>
+@font-face{font-family:f;src:url(../public/fredoka.woff2)}
+@font-face{font-family:t;src:url(../public/mitr-500.woff2)}
+*{box-sizing:border-box}
+body{background:#24203b;color:#fff4dc;font:500 16px f,t,sans-serif;margin:0;display:grid;place-items:center;min-height:100svh}
+main{width:min(94vw,860px);padding:22px 0}
+header,nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+h1{margin:0;font:700 34px f}b{color:#ffcb73}small{letter-spacing:2px;color:#c5b9e3;font:600 14px f}
+section{margin:20px 0;border-radius:30px;overflow:hidden;background:#383150;box-shadow:0 7px 0 #141327}
+.scene{background:url(encounter.png) 24.22% 30.55% / 684% auto}
+canvas{display:block;width:100%}
+button{font:500 16px f,t;color:#fff4dc;background:#433b61;border:0;border-radius:24px;padding:10px 20px;cursor:pointer}
+button[aria-pressed=true],button:hover{background:#ffd689;color:#28223f}
+nav{justify-content:center}
+@media(max-width:540px){button{padding:7px 11px;font-size:14px}small{font-size:11px}}
+</style>
+<main><header><h1><b>REO</b>　Clay Pop</h1><small>LUMA FIELDS　 /　 STOP MOTION</small></header>
+<section><div class="scene"><canvas width="1600" height="880" aria-label="ตัวเลขดาเมจดินน้ำมัน"></canvas></div><canvas width="1600" height="206" aria-label="เลขศูนย์ถึงเก้า"></canvas></section>
+<nav><button>↻ ปั้นอีกครั้ง</button><button aria-pressed="true">เร็ว</button><button aria-pressed="false">ช้า</button><button>เปลี่ยนเลข</button><button>หยุด</button></nav></main>
+<script>
+const soft=[
+'M0 -12C-12 -12 -12 12 0 12S12 -12 0 -12',
+'M-6 -6L2 -12V12',
+'M-7 -7C-3 -16 10 -12 7 -4Q6 0 -7 11H8',
+'M-7 -9C2 -17 16 -7 -1 0C15 -1 7 17 -8 10',
+'M-2 -12L-9 4H9Q5 4 5 -5V12',
+'M7 -11H-5L-7 0C12 -9 12 19 -7 10',
+'M5 -12Q-8 -8 -8 5C-8 15 8 15 8 5C8 -3 -3 -4 -8 3',
+'M-8 -11H8Q0 0 -3 12',
+'M0 0C-10 -1 -10 -12 0 -12S10 -1 0 0C-11 0 -11 12 0 12S11 0 0 0',
+'M-5 12Q8 8 8 -5C8 -15 -8 -15 -8 -5C-8 3 3 4 8 -3',
+'M-6 0H6']
+
+const colors=['ff8363','ffcb52','82db75','54dfc0','63caff','b59aff','ff90c4','ff9f43','e3ed70','8eacff']
+const cache=new Map()
+const curve=soft.map(d=>{
+ const path=document.createElementNS('http://www.w3.org/2000/svg','path')
+ path.setAttribute('d',d)
+ return Array.from({length:101},(_,i)=>path.getPointAtLength(path.getTotalLength()*i/100))
+})
+// Sculpt the visible surface of a strand from overlapping balls of clay.
+function sculpt(d,stage,color){
+ const key=[d,stage,color].join()
+ if(cache.has(key))return cache.get(key)
+ const size=180,canvas=document.createElement('canvas')
+ canvas.width=canvas.height=size
+ const ctx=canvas.getContext('2d'),img=ctx.createImageData(size,size),pixels=img.data
+ const depth=new Float32Array(size*size)
+ const rgb=colors[color].match(/../g).map(a=>parseInt(a,16))
+ const count=[0,21,49,78,100][stage],radius=[9,7,5.8,5.1,4.85][stage]
+ const pts=curve[d].slice(0,count+1)
+ const mid=axis=>pts.reduce((s,p)=>s+p[axis],0)/pts.length*(1-count/100)
+ const mx=mid('x'),my=mid('y')
+ pts.forEach(({x,y},i)=>{
+  const cx=90+4*(x-mx)+.8*Math.sin(i*.17+d),cy=90+4*(y-my)+.7*Math.cos(i*.13+d)
+  const r=radius*4+.55*Math.sin(i*.32+d)+.36*Math.sin(i*.75)
+  for(let j=Math.max(0,Math.floor(cy-r));j<=Math.min(size-1,cy+r);j++)
+   for(let l=Math.max(0,Math.floor(cx-r));l<=Math.min(size-1,cx+r);l++){
+    const z=r*r-(l-cx)**2-(j-cy)**2
+    if(z>0)depth[j*size+l]=Math.max(depth[j*size+l],Math.sqrt(z))
+   }
+ })
+ for(let y=2;y<size-2;y++)for(let x=2;x<size-2;x++){
+  const i=y*size+x,z=depth[i]
+  if(!z)continue
+  const grain=Math.sin(x*857+y*789.4)*Math.cos(x*31.8-y*213.3)
+  const ridge=Math.sin(Math.hypot(x-49,y-37)*1.85+.17*Math.sin(x*.3))*.034
+  const nx=(depth[i-2]-depth[i+2])*.25+ridge+.04*grain
+  const ny=(depth[i-2*size]-depth[i+2*size])*.25+ridge
+  const len=Math.hypot(nx,ny,1)
+  const light=Math.max(0,(.79-.39*nx-.57*ny)/len)
+  const shine=Math.pow(Math.max(0,(.924-.23*nx-.303*ny)/len),14)
+  const rim=(1-1/len)**2
+  for(let c=0;c<3;c++){
+   const base=rgb[c]*(.47+.57*light)+[15,4,22][c]*(1-light)
+   pixels[i*4+c]=base+(255-base)*.47*shine+rim*25+grain*9
+  }
+  pixels[i*4+3]=Math.min(255,z*96)
+ }
+ ctx.putImageData(img,0,0)
+ cache.set(key,canvas)
+ return canvas
+}
+const [screen,strip]=Array.from(document.querySelectorAll('canvas'),el=>el.getContext('2d'))
+function draw(ctx,d,c,x,y,scale,angle,frame){
+ const stage=Math.min(frame,4),tile=sculpt(d,stage,c)
+ ctx.save()
+ ctx.translate(x*2,y*2)
+ ctx.rotate(angle+[.16,-.18,.08,-.06,0][stage])
+ const squash=[.76,1.14,.88,1.1,1.15,.90,1.04][frame]||1
+ ctx.scale(scale/squash,scale*squash)
+ ctx.shadowColor='#261732bd';ctx.shadowBlur=6;ctx.shadowOffsetY=7
+ ctx.drawImage(tile,-90,-90)
+ ctx.restore()
+ if(frame>=3&&frame<9){
+  const f=(frame-3)/6
+  for(let i=0;i<3;i++){
+   const a=i*1.18-2.76,r=40+28*f
+   ctx.fillStyle='#'+colors[c]
+   ctx.beginPath();ctx.arc(2*(x+r*Math.cos(a)),2*(y+r*Math.sin(a)+f*f*26),8*(1-f),0,Math.PI*2);ctx.fill()
+  }
+ }
+}
+for(let i=0;i<10;i++)draw(strip,i,i,58+76*i,50,.92,.06*Math.sin(i*4),10)
+const samples=['128476','777','25','9012356847']
+let choice=0,speed=1,paused=false,time=0,previous=0,last=-1
+function render(frame){
+ const text=samples[choice],n=text.length
+ screen.clearRect(0,0,1600,880)
+ const gap=Math.min(83,690/n),scale=gap/63
+ for(let i=0;i<n;i++){
+  const age=frame-i*2
+  if(age<0)break
+  const offset=i-(n-1)/2
+  const exit=Math.max(0,frame-(2*n+24)-i)
+  screen.globalAlpha=Math.max(0,1-exit/6)
+  draw(screen,+text[i],(i+choice*3)%10,400+offset*gap,108+offset**2*1.5+([24,14,3,-6,-11,3,-2][age]||0)-exit*5,scale,Math.sin(4*i+1)*.105,age)
+ }
+ screen.globalAlpha=1
+}
+function loop(now){
+ if(!paused)time+=Math.min(60,now-previous)*speed
+ previous=now
+ const frame=Math.floor(time/32)%(44+samples[choice].length*3)
+ if(frame!==last){render(frame);last=frame}
+ requestAnimationFrame(loop)
+}
+const buttons=document.querySelectorAll('button')
+buttons.forEach((button,i)=>button.onclick=()=>{
+ if(i===4)paused=!paused
+ else{
+  if(i===1||i===2){
+   speed=i===1?1:.25
+   for(const j of [1,2])buttons[j].setAttribute('aria-pressed',i===j)
+  }
+  if(i===3)choice=(choice+1)%samples.length
+  time=0;last=-1;paused=false
+ }
+ buttons[4].textContent=paused?'เล่นต่อ':'หยุด'
+})
+requestAnimationFrame(loop)
+</script></html>
+

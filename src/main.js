@@ -1,4 +1,5 @@
 import {createView} from './render.js'
+import {damageLabel} from './damage-label.js'
 import {defaultZoom,snapZoom,zoomStep} from './zoom.js'
 import {applyIcons,icon} from './icons.js'
 import {connect,load} from './network.js'
@@ -92,6 +93,7 @@ function event(e){
   if(['xp','damage','hurt','heal','immune'].includes(e.kind)){
     const key=Symbol()
     const node=label(key,'gain '+e.kind,e.text,e.x,e.kind==='damage'?1.82:e.kind==='xp'?3.63:3,e.z)
+    if(e.kind==='damage'||e.kind==='hurt')damageLabel(node,e)
     setTimeout(()=>{labels.delete(key);node.remove()},950)
     if(e.kind==='damage')sound(234,57,.158,.114)
     if(e.kind==='hurt')sound(166,85)

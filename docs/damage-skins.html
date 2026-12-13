@@ -1,0 +1,124 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>REO • Damage skins</title>
+<style>
+@font-face{font-family:f;src:url(../public/fredoka.woff2)}
+@font-face{font-family:t;src:url(../public/mitr-500.woff2)}
+*{box-sizing:border-box}
+body{margin:0;background:#18172e;color:#fff6e9;font:500 16px f,t,sans-serif}
+main{width:min(100%,1300px);padding:28px;margin:auto}
+header,nav,aside{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{margin:0;font:700 36px f}b{color:#ffcf79}small{letter-spacing:2px;color:#bfb7df;font:600 14px f}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:24px}
+article{min-width:0;background:#302b4a;border-radius:22px;overflow:hidden}
+aside{padding:14px 18px;font:600 24px f;color:var(--c)}i{font:600 17px f;background:var(--c);color:#28223f;border-radius:10px;padding:5px 9px;margin-right:12px}
+.scene{background:url(encounter.png) 25.15% 20.6% / 828% auto;position:relative;aspect-ratio:400/456}
+svg{display:block;width:100%}
+.hit{position:absolute;inset:0;pointer-events:none}
+.strip{padding:12px 4px;background:linear-gradient(#302b4a,#26233f)}
+nav{justify-content:center;margin:22px 0 0}
+button{font:500 16px f,t;cursor:pointer;color:#eee8ff;background:#363150;padding:8px 18px;border:1px solid #534d70;border-radius:22px}
+button[aria-pressed=true]{background:#fff2d7;color:#252142}
+section.solo{grid-template-columns:min(100%,440px);justify-content:center}
+@media(max-width:850px){main{padding:14px}section{grid-template-columns:min(100%,440px);justify-content:center}h1{font-size:28px}button{padding:6px 10px}}
+</style>
+<main><header><h1><b>REO</b>　Damage Skins</h1><small>LUMA FIELDS　 /　 5 HIT COMBO</small></header>
+<section></section><nav></nav></main>
+<svg style="position:absolute;width:0;height:0"><defs id="defs"></defs></svg>
+<script>
+const soft=[
+'M0 -12C-11 -12 -11 12 0 12S11 -12 0 -12',
+'M-6 -7L2 -12V12',
+'M-7 -7C-3 -16 10 -12 7 -4Q6 0 -7 11H8',
+'M-7 -9C2 -17 16 -7 -1 0C15 -1 7 17 -8 10',
+'M-2 -12L-9 4H9M6 -5V12',
+'M7 -11H-5L-7 0C12 -9 12 19 -7 10',
+'M5 -12Q-8 -8 -8 5C-8 15 8 15 8 5C8 -3 -3 -4 -8 3',
+'M-8 -11H8Q0 0 -3 12',
+'M0 0C-10 -1 -10 -12 0 -12S10 -1 0 0C-11 0 -11 12 0 12S11 0 0 0',
+'M-5 12Q8 8 8 -5C8 -15 -8 -15 -8 -5C-8 3 3 4 8 -3',
+'M-6 0H6']
+const shard=[
+'M-8 -7L-3 -12H8V7L3 12H-8Z',
+'M-6 -6L2 -12V12M-4 12H8',
+'M-8 -7L-3 -12H8V-4L-8 6V12H8',
+'M-8 -12H8L0 -1H8V7L3 12H-8',
+'M-2 -12L-9 4H9M6 -4V12',
+'M8 -12H-7V-1H8V7L3 12H-8',
+'M6 -12H-2L-8 -6V12H3L8 7V0H-7',
+'M-8 -12H8L-4 12',
+'M-4 0L-8 -4V-12H8V-4L4 0H-4L-8 4V12H8V4L4 0',
+'M-6 12H2L8 6V-12H-3L-8 -7V0H7',
+'M-6 0H6']
+const orbit=[
+'M-8 -6Q-8 -12 -2 -12H2Q8 -12 8 -6V6Q8 12 2 12H-2Q-8 12 -8 6Z',
+'M-5 -12H1V12M-6 12H8',
+'M-8 -10Q-8 -12 -4 -12H3Q8 -12 8 -7V-5Q8 0 3 0H-3Q-8 0 -8 5V12H8',
+'M-8 -12H3Q8 -12 8 -7V-5Q8 0 3 0H-3M3 0Q8 0 8 5V7Q8 12 3 12H-8',
+'M-8 -12V3H9M5 -8V12',
+'M8 -12H-8V0H3Q8 0 8 5V7Q8 12 3 12H-8',
+'M6 -12H-2Q-8 -12 -8 -6V7Q-8 12 -3 12H3Q8 12 8 7V5Q8 0 3 0H-7',
+'M-8 -12H8V-6L-2 6V12',
+'M-3 0Q-8 0 -8 -5V-7Q-8 -12 -3 -12H3Q8 -12 8 -7V-5Q8 0 3 0H-3Q-8 0 -8 5V7Q-8 12 -3 12H3Q8 12 8 7V5Q8 0 3 0',
+'M-6 12H2Q8 12 8 6V-7Q8 -12 3 -12H-3Q-8 -12 -8 -7V-5Q-8 0 -3 0H7',
+'M-6 0H6']
+
+const skins=[
+ {name:'Solar Burst',font:orbit,colors:['#ffcc52','#420f24','#991915','#fa340c','#ff7911','#ffce16','#ffff84'],tilt:-7},
+ {name:'Berry Bunny',font:soft,colors:['#ff9fce','#461435','#a80c59','#ff1468','#ff4292','#ff8acd','#ffedfa'],tilt:0},
+ {name:'Frost Prism',font:shard,colors:['#78ebff','#191353','#3743ce','#5b86ff','#aeffff','#efffff','#66dfff'],tilt:-4}
+]
+const marks=[
+ '<path d="M-12 13L-27 -2 -16 0 -31 -23 -10 -12 -14 -27 8 -5 3 10Z" fill="#ff6610"/><path d="M-9 9L-19 -1 -10 2 -23 -15 -6 -6 -9 -16 3 0Z" fill="#ffed28" stroke="none"/><path d="M-12 -6L1 -1 -4 6Z" fill="white" stroke="none"/>',
+ '<path d="M-14 -8C-28 -29 -12 -31 -10 -10C-6 -32 6 -26 -4 -7C6 6 -4 11 -11 11S-28 1 -19 -6Z" fill="#fff3f6"/><path d="M-17 -1v2M-8 -1v2" stroke-width="2.6"/><path d="M-14 4q2 2 4 0" fill="none" stroke-width="1"/><path d="M-17 -18l2 6M-6 -17l-2 6M-20 3h1M-5 3h1" stroke="#ff7db0"/>',
+ '<path d="M-11 14L-29 -6 -22 -10 -16 -7 -15 -20 -6 -28 0 -17 -4 7Z" fill="#5781ff"/><path d="M-11 12L-13 -18 -7 -25 -6 -13Z M-25 -6L-20 -7 -12 8Z" fill="white" stroke="none"/><path d="M-6 -13L-2 -17 -6 4 -11 12Z" fill="cyan" stroke="none"/>'
+]
+function star(x,y,r,color='white'){
+ return `<path transform="translate(${x} ${y}) scale(${r/10})" d="M0 -12Q1 -1 9 0Q1 1 0 12Q-1 1 -9 0Q-1 -1 0 -12" fill="${color}" stroke="none"/>`
+}
+function makeGlyphs({font,colors:c,tilt},k){
+ let out=`<linearGradient id="face${k}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="-16" y2="16">${[3,4,5,6].map((j,i)=>`<stop offset="${[0,.43,.53,1][i]}" stop-color="${c[j]}"/>`).join('')}</linearGradient>`
+ font.slice(0,10).forEach((d,i)=>{
+ const id='g'+k+i
+ const line=(color,width,x,y)=>`<use href="#p${id}" stroke="${color}" stroke-width="${width}" transform="translate(${x} ${y})"/>`
+ out+=`<path id="p${id}" d="${d}"/><g id="${id}" fill="none" stroke-linejoin="round" stroke-linecap="${k===1?'round':'square'}" transform="skewX(${tilt})">
+ ${line(c[1],15,1,3)}${line(c[1],15,0,0)}${line(c[2],12,1,3)}${line(c[2],12,0,1.5)}
+ ${line('#fff9e5',11.4,0,0)}${line(c[2],9.7,0,.45)}${line('url(#face'+k+')',8.5,0,-.4)}
+ ${line('#ffffff38',2.2,-1.7,-2.4)}
+ <ellipse cx="${[0,2,-2,0,-2,0,3,0,0,0][i]-2}" cy="-13.5" rx="2.7" ry="1.1" fill="#fff" transform="rotate(-9 0 -12)"/></g>`
+ })
+ return out
+}
+document.querySelector('#defs').innerHTML=skins.map(makeGlyphs).join('')
+function digits(s,k,step,hero){
+ return [...s].map((v,i)=>`<use href="#g${k}${v}" x="${(i-(s.length-1)/2)*step}" y="${hero?[0,-2,1,-1,0,-2,0][i]:0}"/>`).join('')
+}
+function row(k,s,n){
+ const top=n===0,c=skins[k].colors
+ const deco=k===1?'<path d="M-4 0C-17 -10 -6 -16 -3 -10C3 -17 11 -9 -4 0" fill="#ff468c" stroke="white" stroke-width="1.2"/>':k===2?'<path d="M0 -16L5 -8 0 0 -5 -8Z" fill="#aaffff" stroke="white"/>':'<path d="M-7 0Q-12 -4 -9 -11L-5 -6Q0 -10 -3 -17Q8 -10 5 0" fill="#ffad11" stroke="#fff99a"/>'
+ return `<div class="hit" style="opacity:${[1,.97,.84,.62,.36][n]}"><svg viewBox="0 0 400 456"><g transform="translate(${208+[0,8,-6,4,-7][n]} ${68+n*50}) scale(${top?1.73:1.48})">
+ ${top?`<g stroke="${c[1]}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="translate(-81 1)">${marks[k]}</g>`:''}
+ ${digits(s,k,28,top)}
+ ${top?`<g transform="translate(60 -15)">${deco}</g>${star(-63,-16,7)}${star(89,5,7)}${star(99,-6,3,c[0])}${star(-22,10,4)}`:''}
+ </g></svg></div>`
+}
+const board=document.querySelector('section'),nav=document.querySelector('nav')
+const values=['128476','105328','119052','102764','108395']
+board.innerHTML=skins.map(({name,colors},k)=>`<article style="--c:${colors[0]}"><aside><span><i>0${k+1}</i>${name}</span></aside><div class="scene">${values.map((s,n)=>row(k,s,n)).reverse().join('')}</div><div class="strip"><svg viewBox="0 0 400 65"><g transform="translate(200 30) scale(1.19)">${digits('0123456789',k,32,false)}</g></svg></div></article>`).join('')
+nav.innerHTML=['เทียบทั้ง 3 แบบ',...skins.map(s=>s.name),'↻ เล่นคอมโบ'].map((s,i)=>`<button ${i<4?'aria-pressed="'+(i===0)+'"':''}>${s}</button>`).join('')
+function play(){
+ for(const scene of document.querySelectorAll('.scene')){
+  Array.from(scene.children).forEach((el,i)=>{
+   el.getAnimations().forEach(a=>a.cancel())
+   el.animate([{transform:'translateY(38px) scale(.8)',opacity:0},{transform:'translateY(-5px) scale(1.05)',opacity:1,offset:.45},{transform:'none',opacity:+el.style.opacity}],{duration:285,delay:155*i,fill:'backwards',easing:'ease-out'})
+  })
+ }
+}
+Array.from(nav.children).forEach((btn,i)=>btn.onclick=()=>{
+ if(i<4){
+ board.classList.toggle('solo',!!i)
+ Array.from(board.children).forEach((el,j)=>el.hidden=!!i&&j!==i-1)
+ nav.querySelectorAll('[aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',b===btn))
+ }
+ play()
+})
+</script></html>
+

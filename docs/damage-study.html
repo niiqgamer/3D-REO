@@ -1,0 +1,65 @@
+<!doctype html><meta charset="utf-8"><title>REO • Damage type study</title>
+<style>
+@font-face{font-family:f;src:url(../public/fredoka.woff2)}
+@font-face{font-family:t;src:url(../public/mitr-500.woff2)}
+*{box-sizing:border-box}body{margin:0;background:#211d38;color:#fff5e6;font:500 16px f,t,sans-serif}
+main{width:1200px;padding:32px 36px 36px;margin:auto}
+header,section,aside,footer{display:flex;align-items:center;justify-content:space-between}
+header{margin-bottom:22px}h1{margin:0;font:700 35px f}b{color:#ffcf79}small{letter-spacing:2px;color:#bfb7df;font:600 14px f}
+article{width:364px;background:#373051;border-radius:24px;overflow:hidden}
+aside{padding:16px 20px;font:600 24px f}i{font:600 17px f;background:var(--c);color:#28223f;border-radius:12px;padding:6px 10px;margin-right:12px}
+.scene{height:300px;background:url(encounter.png) -628px -410px / 2880px 1800px;position:relative}
+.scene svg{position:absolute;top:31px;left:0;filter:drop-shadow(0 4px 3px #24163666)}
+.strip{text-align:center;background:#f6ede5;padding:12px 0 8px}
+footer{padding:15px 5px 17px;text-align:center;color:#d5cce8;font-size:14px}footer div{width:33%}svg{display:block;margin:auto}
+</style>
+<main><header><h1><b>REO</b>　Damage numbers</h1><small>LUMA FIELDS　 /　 TYPE STUDY　 01–03</small></header><section></section></main>
+<script>
+const soft=[
+'M0 -12C-11 -12 -11 12 0 12S11 -12 0 -12',
+'M-6 -7L2 -12V12',
+'M-7 -7C-3 -16 10 -12 7 -4Q6 0 -7 11H8',
+'M-7 -9C2 -17 16 -7 -1 0C15 -1 7 17 -8 10',
+'M-2 -12L-9 4H9M6 -5V12',
+'M7 -11H-5L-7 0C12 -9 12 19 -7 10',
+'M5 -12Q-8 -8 -8 5C-8 15 8 15 8 5C8 -3 -3 -4 -8 3',
+'M-8 -11H8Q0 0 -3 12',
+'M0 0C-10 -1 -10 -12 0 -12S10 -1 0 0C-11 0 -11 12 0 12S11 0 0 0',
+'M-5 12Q8 8 8 -5C8 -15 -8 -15 -8 -5C-8 3 3 4 8 -3',
+'M-6 0H6']
+const shard=[
+'M-8 -7L-3 -12H8V7L3 12H-8Z',
+'M-6 -6L2 -12V12M-4 12H8',
+'M-8 -7L-3 -12H8V-4L-8 6V12H8',
+'M-8 -12H8L0 -1H8V7L3 12H-8',
+'M-2 -12L-9 4H9M6 -4V12',
+'M8 -12H-7V-1H8V7L3 12H-8',
+'M6 -12H-2L-8 -6V12H3L8 7V0H-7',
+'M-8 -12H8L-4 12',
+'M-4 0L-8 -4V-12H8V-4L4 0H-4L-8 4V12H8V4L4 0',
+'M-6 12H2L8 6V-12H-3L-8 -7V0H7',
+'M-6 0H6']
+const orbit=[
+'M-8 -6Q-8 -12 -2 -12H2Q8 -12 8 -6V6Q8 12 2 12H-2Q-8 12 -8 6Z',
+'M-5 -12H1V12M-6 12H8',
+'M-8 -10Q-8 -12 -4 -12H3Q8 -12 8 -7V-5Q8 0 3 0H-3Q-8 0 -8 5V12H8',
+'M-8 -12H3Q8 -12 8 -7V-5Q8 0 3 0H-3M3 0Q8 0 8 5V7Q8 12 3 12H-8',
+'M-8 -12V3H9M5 -8V12',
+'M8 -12H-8V0H3Q8 0 8 5V7Q8 12 3 12H-8',
+'M6 -12H-2Q-8 -12 -8 -6V7Q-8 12 -3 12H3Q8 12 8 7V5Q8 0 3 0H-7',
+'M-8 -12H8V-6L-2 6V12',
+'M-3 0Q-8 0 -8 -5V-7Q-8 -12 -3 -12H3Q8 -12 8 -7V-5Q8 0 3 0H-3Q-8 0 -8 5V7Q-8 12 -3 12H3Q8 12 8 7V5Q8 0 3 0',
+'M-6 12H2Q8 12 8 6V-7Q8 -12 3 -12H-3Q-8 -12 -8 -7V-5Q-8 0 -3 0H7',
+'M-6 0H6']
+let uid=0
+function sample(k,s,w,h,z,hurt=false,hero=false){
+ const id='ink'+uid++, weight=[8,7,6][k], dark=['#38213d','#391d45','#182542'][k], color=hurt?'#ff686e':['#ffb335','#ff6933','#43e9ff'][k]
+ let paths=Array.from(s,(d,i)=>'<path transform="translate('+((i-(s.length-1)/2)*29)+' 0)" d="'+[soft,shard,orbit][k][d==='-'?10:d]+'"/>').join('')
+ function layer(c,n,y){return '<g transform="translate(0 '+y+')" stroke="'+c+'" stroke-width="'+n+'">'+paths+'</g>'}
+ return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="-16" y2="16"><stop stop-color="white"/><stop offset=".42" stop-color="${hurt?'#ffbbb0':['#fff4ac','#ffdf57','#dbffff'][k]}"/><stop offset="1" stop-color="${color}"/></linearGradient></defs><g transform="translate(${w/2} ${h/2-1}) rotate(${hero?[ -5,-9,0][k]:0}) scale(${z}) skewX(${[0,-15,0][k]})" fill="none" stroke-linejoin="round" stroke-linecap="${['round','square','round'][k]}">${hero?layer('#fff7e9',weight+7,1):''}${layer(dark,weight+5,1.6)}${layer(dark,weight+5,0)}${layer('url(#'+id+')',weight,0)}</g></svg>`
+}
+;['Luma Pop','Shard Rush','Orbit Tech'].forEach((name,k)=>{
+ document.querySelector('section').innerHTML+=`<article style="--c:${['#ffda83','#ff9871','#86edff'][k]}"><aside><span><i>0${k+1}</i>${name}</span></aside><div class="scene">${sample(k,'-128',364,126,2.05,false,true)}</div><div class="strip">${sample(k,'0123456789',360,56,1.1)}</div><footer>${['โจมตี','โดนโจมตี','ขนาดเล็ก'].map((label,i)=>'<div>'+sample(k,['-25','-8','-128'][i],116,50,[1,1,.59][i],i===1)+label+'</div>').join('')}</footer></article>`
+})
+</script>
+

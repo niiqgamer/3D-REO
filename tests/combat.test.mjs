@@ -7,7 +7,7 @@ import {canReceive} from '../src/field.js'
 import {impact} from '../src/combat.js'
 import {effects} from '../src/effects.js'
 import {elements} from '../src/elements.js'
-import {moteDiameter} from '../src/light.js'
+import {strideMob} from '../src/creatures.js'
 
 function encounter(weapon){
   const g=createGame({...catalog,drops:[]}),p=g.add('hero'),m=g.enemies[0]
@@ -64,103 +64,103 @@ test('a shared kill sends a private flight from the monster to each recipient ev
     const mine=flights.filter(e=>canReceive(e,q))
     assert.equal(mine.length,1)
     assert.equal(mine[0].element,m.element)
+    assert.equal(mine[0].elite,m.elite)
     assert.deepEqual([mine[0].id,mine[0].x,mine[0].z],[q.id,m.x,m.z])
     assert.equal(q.kills,1)
   }
   assert.ok(!flights.some(e=>canReceive(e,spectator)))
 })
 
-test('element stars disperse, hover, streak toward a moving chest and expire',()=>{
+function burst(element='water',elite=false){
   const scene=new T.Scene(),chest=new T.Bone(),fx=effects(scene)
-  const geo=scene.children[1].geometry
-  const read=(name,i=0)=>new T.Vector3().fromBufferAttribute(geo.attributes[name],i)
-  const update=t=>fx.update(t,{x:0,z:20},[],chest)
-  fx.emit({kind:'defeat',element:'water',x:5,z:20},0)
-  chest.position.set(0,1,20)
-  update(.02)
+  const geo=scene.children[1].geometry,ring=scene.children[2]
+  const read=(attr,i=0)=>new T.Vector3().fromBufferAttribute(geo.attributes[attr],i)
+  const color=i=>new T.Color().fromBufferAttribute(geo.attributes.tint,i).getHexString()
+  const update=t=>fx.update(t,{x:chest.position.x,z:0},[],chest)
+  fx.emit({kind:'defeat',element,elite,x:5,z:0},0)
+  return {geo,ring,chest,read,color,update}
+}
+
+test('rotating chips rise and disperse before becoming lights at staggered times',()=>{
+  const {geo,read,update}=burst()
+  update(.01)
+  const initial=read('head'),angle=geo.attributes.spin.getX(0)
+  update(.4)
+  assert.equal(geo.instanceCount,22)
+  assert.ok(read('head').y>initial.y)
+  assert.notEqual(geo.attributes.spin.getX(0),angle)
+  assert.ok(read('head',1).distanceTo(read('head'))>.2)
+  const flying=()=>Array.from({length:22},(_,i)=>geo.attributes.spin.getY(i)<0).filter(Boolean).length
+  assert.equal(flying(),0)
+  update(.6)
+  assert.ok(flying()>0&&flying()<22)
+  update(.76)
+  assert.equal(flying(),22)
+})
+
+test('all eight elements keep their tint with white chips and Elite gold',()=>{
+  for(const [key,element] of Object.entries(elements))for(const elite of [false,true]){
+    const {geo,color,update}=burst(key,elite)
+    update(.3)
+    assert.equal(geo.instanceCount,elite?38:22)
+    assert.equal(color(0),element.color.slice(1))
+    assert.equal(color(2),'ffffff')
+    assert.equal(color(3),elite?'ffd76a':element.color.slice(1))
+  }
+})
+
+test('the short trail follows a rising arc and accelerates toward the moving chest',()=>{
+  const {read,chest,update}=burst()
+  update(.76)
   const start=read('head')
-  update(.32)
-  const floating=read('head')
-  assert.equal(geo.instanceCount,24)
-  assert.ok(floating.y>start.y)
-  assert.ok(read('head',1).distanceTo(floating)>.5)
-  assert.equal(new T.Color(...read('tint').toArray()).getHexString(),elements.water.color.slice(1))
-  update(.58)
-  assert.ok(read('head').distanceTo(floating)<1)
+  update(.86)
+  const middle=read('head')
+  const line=new T.Line3(start,new T.Vector3(0,.62,0))
+  assert.ok(line.closestPointToPoint(middle,true,new T.Vector3()).distanceTo(middle)>.02)
+  const length=middle.distanceTo(read('tail'))
+  assert.ok(length>0&&length<2)
   chest.position.x=-2
-  let arrived=false,longest=0
-  for(let t=.61;t<1.1;t+=.01){
-    update(t)
-    for(let i=0;i<geo.instanceCount;i++){
-      const head=read('head',i)
-      if(head.distanceTo(new T.Vector3(-2,1.62,20))<.01)arrived=true
-      longest=Math.max(longest,head.distanceTo(read('tail',i)))
-    }
-  }
-  assert.ok(arrived&&longest>3)
-  update(1.16) // Includes the final 90 ms of fading after the last arrival.
-  assert.equal(geo.instanceCount,0)
+  update(.97)
+  assert.ok(read('head').distanceTo(read('tail'))>length)
+  assert.ok(read('head').x<middle.x)
 })
 
-test('every burst has white and cream accents, with two extra gray shades for neutral',()=>{
-  const scene=new T.Scene(),fx=effects(scene),chest=new T.Bone()
-  const geo=scene.children[1].geometry
-  for(const [element,info] of Object.entries(elements)){
-    fx.emit({kind:'defeat',element,x:5,z:0},0)
-    fx.update(.4,{x:0,z:0},[],chest)
-    const colors=Array.from({length:geo.instanceCount},(_,i)=>
-      '#'+new T.Color().fromBufferAttribute(geo.attributes.tint,i).getHexString())
-    const count=hex=>colors.filter(c=>c===hex).length
-    assert.equal(colors.length,24)
-    assert.equal(count(info.color),element==='neutral'?8:16)
-    assert.equal(count('#ffffff'),4)
-    assert.equal(count('#ffedb5'),4)
-    if(element==='neutral'){
-      assert.equal(count('#b4bac4'),4)
-      assert.equal(count('#c8cdd4'),4)
-    }
-    fx.update(1.2,{x:0,z:0},[],chest)
+test('the expanding foot flash tracks the player and expires with the last lights',()=>{
+  for(const elite of [false,true]){
+    const {geo,ring,chest,update}=burst('water',elite)
+    update(.94)
+    assert.ok(!ring.visible)
+    chest.position.x=3
+    update(1)
+    assert.ok(ring.visible)
+    assert.equal(ring.position.x,3)
+    assert.equal(ring.material.uniforms.tint.value.getHexString(),elite?'ffd76a':'25c4ff')
+    const first=ring.material.uniforms.progress.value
+    update(1.2)
+    assert.ok(ring.material.uniforms.progress.value>first)
+    update(1.3)
+    assert.equal(geo.instanceCount,0)
+    assert.ok(!ring.visible)
   }
 })
 
-test('star heads maintain the same visible diameter as ambient motes at every zoom',()=>{
-  const scene=new T.Scene(),fx=effects(scene),chest=new T.Bone()
-  const geo=scene.children[1].geometry
-  fx.emit({kind:'defeat',element:'water',x:5,z:0},0)
-  for(const [frame,scale] of [10/720,14/844,7/1080].entries()){
-    fx.update(.3+frame*.1,{x:0,z:0},[],chest,scale)
-    for(let i=0;i<geo.instanceCount;i++)
-      assert.ok(Math.abs(2*geo.attributes.head.getW(i)/scale-moteDiameter*.55)<.001)
-  }
-})
-
-test('curved tails pass through previous head positions as the player turns',()=>{
-  const scene=new T.Scene(),fx=effects(scene),chest=new T.Bone()
-  const geo=scene.children[1].geometry
-  const read=(attr,i)=>new T.Vector3().fromBufferAttribute(geo.attributes[attr],i)
-  const move=(time,x,z)=>{
-    chest.position.set(x,1,z)
-    fx.update(time,{x,z},[],chest)
-    return Array.from({length:geo.instanceCount},(_,i)=>read('head',i))
-  }
-  fx.emit({kind:'defeat',element:'earth',x:5,z:0},0)
-  move(.6,0,0)
-  const ends=move(.7632,-.65,0),centers=move(.8136,-1,.2),heads=move(.864,-1,.6)
-  let curved=0
-  assert.equal(heads.length,24)
-  for(const [i,head] of heads.entries()){
-    assert.ok(read('tail',i).distanceTo(ends[i])<1e-5)
-    assert.ok(read('knot4',i).distanceTo(centers[i])<1e-5)
-    const chord=new T.Line3(ends[i],head)
-    const nearest=chord.closestPointToPoint(centers[i],true,new T.Vector3())
-    if(nearest.distanceTo(centers[i])>.06)curved++
-  }
-  assert.ok(curved>=12)
+test('monster fades over 450 ms and recovers on respawn',()=>{
+  const part=()=>new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial())
+  const group=new T.Group(),body=part(),shadow=part()
+  group.add(body,shadow)
+  const mob={body,group,shadow,shadowOpacity:.34,legs:[],motion:0,phase:0}
+  const state={id:1,yaw:0,hp:0,dead:10-.225,respawn:10}
+  strideMob(mob,state,.05,1,0)
+  assert.ok(Math.abs(body.material.opacity-.75)<.001)
+  state.hp=50;state.dead=0
+  strideMob(mob,state,.05,2,0)
+  assert.equal(body.material.opacity,1)
+  assert.equal(shadow.material.opacity,.34)
 })
 
 test('simultaneous defeats share a bounded trail buffer which clears on map change',()=>{
   const scene=new T.Scene(),fx=effects(scene),geo=scene.children[1].geometry
-  for(let j=0;j<20;j++)fx.emit({kind:'defeat',element:'earth',x:j,z:0},0)
+  for(let j=0;j<20;j++)fx.emit({kind:'defeat',element:'earth',elite:true,x:j,z:0},0)
   fx.update(.4,{x:0,z:20},[],new T.Bone())
   assert.equal(geo.instanceCount,geo.attributes.head.count)
   fx.update(.41,{area:1,x:0,z:81},[],new T.Bone())

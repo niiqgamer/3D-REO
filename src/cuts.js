@@ -1,4 +1,11 @@
-export const cuts=['Drift','Comet','Halo bob','Twin orbit','Cinder','Tide','Meteor','Lunar','Breeze','Nova']
+// Saved haircut IDs follow menu order. Keep the original ten in place.
+const originalCuts=['Drift','Comet','Halo bob','Twin orbit','Cinder','Tide','Meteor','Lunar','Breeze','Nova']
+export const firstMasterCut=originalCuts.length
+export const masterCuts=[
+  'Buzz','Wave fade','Swoop','Curtains','Ripple','Short locs','Bangs bob',
+  'Silk bob','Feather','Cascade','High pony','Siren','Cloud','Gold locs'
+]
+export const cuts=[...originalCuts,...masterCuts]
 export const faces=['Dawn','Iris','Ember','Fern','Sky','Onyx','Sol','Frost','Dusk','Rose']
 export function sculptCut(t,id,shade,base,tip,helmet){
   const b='head',scale=helmet?.84:1

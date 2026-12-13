@@ -20,7 +20,7 @@ export function fieldMaterial(){
 }
 
 // Split the end cap normals from the side walls at the rim.
-function closed(g,n){
+export function closed(g,n){
   const p=g.attributes.position,idx=Array.from(g.index.array)
   const positions=Array.from(p.array),normal=Array.from(g.attributes.normal.array)
   const shade=g.userData.ao

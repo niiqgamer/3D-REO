@@ -4,6 +4,7 @@ import {mineralKit,combatPose,bladePose} from './combat.js'
 import {starter,strike,bladeContact} from './catalog.js'
 import {face} from './face.js'
 import {hair} from './explorer-hair.js'
+import {firstMasterCut} from './cuts.js'
 import {arms,belt,jacket,legs} from './explorer-outfit.js'
 import {tailor,fieldMaterial,cyan as blue} from './tailor.js'
 import {skeleton,side,sides,fingers,headHeight,headScale,hipHeight,ankle,thighLength,shinLength} from './explorer-rig.js'
@@ -51,13 +52,14 @@ function fieldTablet(t){
 }
 
 const cache=new Map()
-export function makeAvatar({suit=0,skin=0,hairId=0,haircut=0,faceId=0,lite=false,lod=lite?2:0,gear=starter,holding=false,backpack=true}={}){
+export function makeAvatar({suit=0,skin=0,hairId=0,haircut=0,faceId=0,lite=false,lod=lite?2:0,gear=starter,holding=false,backpack=true,studio=false}={}){
   const has=id=>gear.includes(id)
-  const rig=skeleton(), key=[suit,skin,hairId,haircut,faceId,lod,holding,backpack,...gear].join('.')
+  const detailedHair=studio&&lod===0&&haircut>=firstMasterCut
+  const rig=skeleton(), key=[suit,skin,hairId,haircut,faceId,lod,holding,backpack,detailedHair,...gear].join('.')
   if(!cache.has(key)){
     const t=tailor(rig,lod)
     face(t,skins[skin],faceId)
-    hair(t,hairs[hairId],outfits[suit][3],has,haircut)
+    hair(t,hairs[hairId],outfits[suit][3],has,haircut,skins[skin],detailedHair)
     const palette=has(4)?outfits[suit]:[mid,navy,outfits[suit][2],outfits[suit][3]]
     jacket(t,skins[skin],palette,has,backpack)
     belt(t,palette[3])
