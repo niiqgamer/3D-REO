@@ -2,13 +2,13 @@ import {catalog,bonus,statNames,power,stats,jobs} from './catalog.js'
 import {maxHP,XP} from './game.js'
 import {icon} from './icons.js'
 import {inventory} from './inventory.js'
-import {glove} from './gear-art.js'
+import {maxSP,skillXP} from './field.js'
+import {glove,skillArt} from './gear-art.js'
 
 const $=id=>document.getElementById(id)
 import {load} from './network.js'
 const tabs=['Inventory','Stats','Quests','Skills']
 const titles=['Inventory','Stats','Research log','Skills']
-const abilityIcons=['star-punch','nova-pulse','regen']
 const tabletIcon=name=>`<img class="tablet-icon" src="public/tablet-${name}.png" alt="" draggable="false">`
 const htmlText=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 export function tablet({view,client,self,close,navigate}){
@@ -21,6 +21,7 @@ export function tablet({view,client,self,close,navigate}){
     $('owner').textContent=p.name
     $('level').textContent='Lv. '+p.lv
     for(const key of ['scandium','yttrium'])$(key).textContent=(client.wallet?.[key]??0).toLocaleString('en-US')
+    if($('mana'))$('mana').textContent=Math.floor(p.energy)+' / '+maxSP(p.lv)
     if($('life'))$('life').textContent=Math.ceil(p.hp)+' / '+maxHP(p.lv)
   }
   function questTarget(id){
@@ -57,17 +58,17 @@ export function tablet({view,client,self,close,navigate}){
     const p=self()
     $('pageContent').innerHTML=`<div class="row"><b>แต้มสกิลคงเหลือ</b><strong>${p.sp} แต้ม</strong></div>
       <div class="taskList">${catalog.skills.map(s=>`<div class="line">
-       <div class="ability ability${s.id}">${tabletIcon(abilityIcons[s.id])}</div><div><b>${htmlText(s.name)} · Lv. ${p.ranks[s.id]} / ${s.max_rank}</b>
-        <p>${['โจมตี','พลังรอบตัว','ฟื้น HP'][s.id]} ${power(p,s.id)} · ${s.cooldown} วินาที</p></div>
+       <div class="ability ability${s.id}">${skillArt(s.id)}</div><div><b>${htmlText(s.name)} · Lv. ${p.ranks[s.id]} / ${s.max_rank}</b>
+        <p>${['โจมตี','พลังรอบตัว','ฟื้น HP','ฟื้น SP','DEF 30 วิ +','โจมตีระยะไกล'][s.id]} ${power(p,s.id)} · ${s.cost} SP · ${s.cooldown} วินาที</p></div>
        <button class="main upgrade" ${p.sp<1||p.ranks[s.id]>=s.max_rank?'disabled':''}>${p.ranks[s.id]>=s.max_rank?'MAX':'+1'}</button></div>`).join('')}</div>
-      <p>ทุกเลเวลที่เพิ่มจะได้รับ 1 แต้ม อัปสกิลได้จนถึงระดับสูงสุด</p>`
+      <p>เมื่อ Base Level หรือ Skill Level เพิ่มจะได้รับ 1 แต้ม อัปสกิลได้จนถึงระดับสูงสุด</p>`
     document.querySelectorAll('.upgrade').forEach((btn,id)=>btn.onclick=()=>{send({cmd:'up',id});btn.disabled=true})
   }
   function attributes(){
     const p=self(),a=stats(p)
     const row=(name,value)=>`<div class="line"><span>${name}</span><b>${value}</b></div>`
     $('pageContent').innerHTML=`<h3>Basic Stats</h3>
-      <div class="statGrid">${row('HP','<span id="life"></span>')}${row('XP',p.xp+' / '+XP(p.lv))}
+      <div class="statGrid">${row('HP','<span id="life"></span>')}${row('SP','<span id="mana"></span>')}${row('Skill Lv. '+p.skillLevel,p.skillExp+' / '+skillXP(p.skillLevel))}${row('XP',p.xp+' / '+XP(p.lv))}
       ${row('ATK',a.atk)}${row('DEF',a.def)}${row('SPD',a.speed+'%')}${row('Skill Points',p.sp)}</div>
       <h3>Stats Info</h3><p>ค่าพื้นฐานรวมเลเวลและสกิล + โบนัสจากอุปกรณ์</p>
       ${Object.entries(statNames).map(([key,label])=>{
@@ -89,7 +90,7 @@ export function tablet({view,client,self,close,navigate}){
     $('readout').scrollTop=0
     drawTab()
   }
-  const signature=p=>[...p.gear,'/',p.sp,...p.ranks,p.lv,p.xp,p.stone,p.cores,p.kills,p.research,p.owned.length,p.job,section===2?client.state.enemies.filter(m=>m.hp).length:0].join(':')
+  const signature=p=>[...p.gear,'/',p.sp,...p.ranks,p.lv,p.xp,p.stone,p.cores,p.kills,p.research,p.owned.length,p.job,p.ward,p.boost,...Object.values(p.stock),section===2?client.state.enemies.filter(m=>m.hp).length:0].join(':')
   function drawTab(){
     stamp=signature(self())
     bag.ring()

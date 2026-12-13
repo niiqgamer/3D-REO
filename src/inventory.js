@@ -21,7 +21,7 @@ const rarity=id=>catalog.items[id].rarity??ranks[id]??1
 const category=i=>i.slot?2:({usable:1,junk:3,quest:4}[i.category]??4)
 export function inventory(self,send,tab){
   let focus=null,confirm=false,drag,ignore=0,filter=0,slot="",order=0
-  const quantity=id=>id===12?self().stone:id===13?self().cores:Number(self().owned.includes(id))
+  const quantity=id=>id>=17?self().stock[id]:id===12?self().stone:id===13?self().cores:Number(self().owned.includes(id))
   const icon=id=>gearArt(id)
   function ring(){
     const p=self()
@@ -51,16 +51,16 @@ export function inventory(self,send,tab){
       const other=p.gear.find(k=>catalog.items[k].slot===i.slot&&k!==id)
       const missing=!n&&i.slot&&id!==11
       const badge=i.slot?statNames[i.stat]+' +'+i.value:'× '+n
-      const job=id>=14?'Vanguard':id===5||id===6?'Beginner':'ทุกอาชีพ'
+      const job=id>=17?'ทุกอาชีพ':id>=14?'Vanguard':id===5||id===6?'Beginner':'ทุกอาชีพ'
       page.innerHTML=`<button class="return" id="inventoryBack">${uiIcon("back")} กลับไปยังกระเป๋า</button>
       <article class="item-info"><div class="item-figure" ${n?'data-item="'+id+'"':''}>${icon(id)}</div>
-      <div><small>${i.slot||'Quest item'} · ${job}</small><h3>${esc(i.name)}</h3>
+      <div><small>${i.slot||(id>=17?'Consumable':'Quest item')} · ${job}</small><h3>${esc(i.name)}</h3>
       <b>${badge}</b><p>${esc(i.description)}</p><small>${price(id)} Scandium · ${['','Common','Uncommon','Rare','Epic'][rarity(id)]}</small></div></article>
       <p class="description">${esc(info[id]||i.description)}${other!==undefined?' · เมื่อสวมจะแทนที่ '+esc(catalog.items[other].name):''}</p>
       ${confirm?`<div role="alertdialog" aria-label="ยืนยันการทิ้ง" class="discard-box"><b>ทิ้ง ${esc(i.name)} 1 ชิ้นหรือไม่</b>
       <p>ไอเท็มจะถูกลบออกจากตัวละครและกระเป๋า ย้อนกลับไม่ได้</p><div class="row"><button class="sub" id="keep">ยกเลิก</button><button class="main hot" id="discard">ยืนยันทิ้ง</button></div></div>`:
       `<div class="row info-actions">${n?'<button id="askDrop" class="sub">ทิ้งไอเท็ม</button>':''}
-      <button class="main" id="equip" ${missing?'disabled':''}>${missing?'ไม่มีในกระเป๋า':!n||!i.slot?'ดูภารกิจ':on?'ถอดออก':'สวมใส่'}</button></div>`}`
+      <button class="main" id="equip" ${missing?'disabled':''}>${n&&id>=17?'ใช้ไอเท็ม':missing?'ไม่มีในกระเป๋า':!n||!i.slot?'ดูภารกิจ':on?'ถอดออก':'สวมใส่'}</button></div>`}`
       $('inventoryBack').onclick=()=>{reset();render()}
       if(confirm){
         $('keep').onclick=()=>{confirm=false;render()}
@@ -68,13 +68,13 @@ export function inventory(self,send,tab){
         $('keep').focus()
       }else{
         if($('askDrop'))$('askDrop').onclick=()=>{confirm=true;render()}
-        $('equip').onclick=()=>n&&i.slot?send({cmd:'gear',id,equip:!on}):tab(2)
+        $('equip').onclick=()=>n&&id>=17?send({cmd:'use',id,item:true}):n&&i.slot?send({cmd:'gear',id,equip:!on}):tab(2)
       }
     }else{
       const name=(a,b)=>catalog.items[a].name.localeCompare(catalog.items[b].name)
       const type=id=>category(catalog.items[id])*100+slots.indexOf(catalog.items[id].slot)
       const sort=[name,(a,b)=>type(a)-type(b),(a,b)=>price(b)-price(a),(a,b)=>rarity(b)-rarity(a)]
-      const bag=[...p.owned.filter(i=>compatible(i,p.job)),12,13].filter(id=>{
+      const bag=[...p.owned.filter(i=>compatible(i,p.job)),12,13,17,18,19].filter(id=>{
         const item=catalog.items[id]
         return quantity(id)&&(!filter||category(item)===filter)&&(filter!==2||!slot||item.slot===slot)
       }).sort((a,b)=>sort[order](a,b)||name(a,b))

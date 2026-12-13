@@ -1,18 +1,20 @@
+import {openApp} from './apps.js'
+import {chatDock} from './hud.js'
 import {tablet} from './tablet.js'
 import {outfits,skins,hairs} from './avatar.js'
 import {cuts,faces} from './cuts.js'
 import {jobs,catalog} from './catalog.js'
-import {dist} from './world.js'
+import {dist,portals} from './world.js'
 import {map} from './map.js'
 import {icon} from './icons.js'
 import {load,store} from './network.js'
 
 export const $=id=>document.getElementById(id)
-export const buttons=['attack','pulse','heal']
-export function panels(view,client,self,notice,sound){
-  const dialog=$('panel'),body=$('body'),o=view.options,log=[]
+export function panels(view,client,self,notice,sound,audio){
+  const dialog=$('panel'),body=$('body'),o=view.options,chat=chatDock(client,self,notice)
   const send=client.send
-  let current=''
+  let current='',updateApp
+  function app(tent=false){updateApp=openApp(tent,client,self,show,close)}
   function close(){
     if(current!=='tablet'||matchMedia('(prefers-reduced-motion: reduce)').matches)return dialog.close()
     if(dialog.classList.contains('lowering'))return
@@ -34,6 +36,7 @@ export function panels(view,client,self,notice,sound){
     if(current==='tablet')send({cmd:'tablet',open:false})
     o.studio=false
     current=''
+    updateApp=null
     body.innerHTML=''
   }
   dialog.onclick=e=>{
@@ -57,17 +60,20 @@ export function panels(view,client,self,notice,sound){
   }
   const custom=()=>openDevice(0),bag=custom,quest=()=>openDevice(2),skills=()=>openDevice(3)
   function openMap(){
-    show('mapPanel','แผนที่ดาว Rara',`
+    const town=self().area
+    show('mapPanel',catalog.maps[town].name,`
       <canvas id="largeMap" width="760" height="880"></canvas>
-      <p>แตะบนแผนที่เพื่อเดินไปยังจุดนั้น จุดสีแดงคือสิ่งมีชีวิต ดาวสีทองคือ Elite ผลึกสีฟ้าคือตัวอย่างหิน</p>
-      <button class="main" id="home">เดินกลับ Aurora Base</button>`)
+      <p>แตะบนแผนที่เพื่อเดินไปยังจุดนั้น วงสีฟ้าคือประตูเชื่อมเมืองกับฐาน</p>
+      <button class="main" id="home">กลับ Gadolinium Base</button>`)
     $('home').onclick=()=>{send({cmd:'home'});close()}
     $('largeMap').onclick=e=>{
       const r=e.target.getBoundingClientRect()
-      const size=Math.min(r.width/760,r.height/880)*10
-      const x=(e.clientX-r.left-r.width/2)/size,z=(e.clientY-r.top-r.height/2)/size-13
-      send({cmd:'go',x,z})
-      view.markerAt({x,z})
+      const size=Math.min(r.width/760,r.height/880)*(town?760/34:10)
+      const x=(e.clientX-r.left-r.width/2)/size,z=(e.clientY-r.top-r.height/2)/size+(town?88:-13)
+      const gate=portals[town]
+      const point=dist({x,z},gate)<2.6?gate:{x,z}
+      send({cmd:'go',...point})
+      view.markerAt(point)
       close()
     }
   }
@@ -114,29 +120,46 @@ export function panels(view,client,self,notice,sound){
   }
   function settings(){
     const themes=['ม่วงลาเวนเดอร์','ฟ้าทะเล','เขียวมิ้นต์','ชมพูกุหลาบ','ส้มอำพัน','กรมท่า','ม่วงลายจุด','เขียวลายทาง']
-    show('prefs','ตั้งค่าและวิธีเล่น',`
+    show('prefs','ตั้งค่า',`
+      <nav class="choices">${['ทั่วไป','ภาพ','เสียง','บัญชี'].map((t,i)=>'<button data-pref="'+i+'">'+t+'</button>').join('')}</nav>
+      <section id="graphics" class="col">
+      <label class="line">เอฟเฟกต์สภาพอากาศ <input id="weather" type="checkbox"></label>
       <div class="line"><b>คุณภาพภาพ</b><select id="quality"><option value="high">ละเอียด</option><option value="low">ประหยัดพลังงาน</option></select></div>
       <div class="line"><b>ระยะกล้อง</b><button class="sub" id="minus" aria-label="ซูมออก"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="3" d="M4 12h16"/></svg></button><b id="zoom"></b><button class="sub" id="plus" aria-label="ซูมเข้า"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="3" d="M4 12h16M12 4v16"/></svg></button></div>
       <div class="line"><b>มุมกล้อง</b><button class="sub" id="leftTurn" aria-label="หมุนซ้าย">${icon("rotate")}</button><button class="sub" id="reset">รีเซ็ต</button><button class="sub" id="rightTurn" aria-label="หมุนขวา">${icon("rotate")}</button></div>
-      <details><summary>Styles · แต่งตัวละคร</summary><div id="appearance"></div></details>
+      </section>
+      <section id="sound" class="col">
+      <button id="audio" class="toggle"></button>
+      <label class="line">ระดับเสียง<input id="volume" type="range" min="0" max="100"></label></section>
+      <section id="account" class="col">
+      <div class="row"><b>Rara Earth Online</b><small id="online"></small></div>
+      <p>ตัวละคร Guest ผูกกับเบราว์เซอร์นี้</p>
+      <details open><summary>Styles · แต่งตัวละคร</summary><div id="appearance"></div></details>
+      </section>
+      <section id="general" class="col">
       <details><summary>สี My Tablet</summary><div class="themes">${themes.map((name,i)=>`<button data-theme="${i}" aria-pressed="${load('tabletTheme',0)===i}">${name}</button>`).join('')}</div></details>
       <p>กด WASD หรือปุ่มลูกศรเพื่อเดิน กด Shift ค้างเพื่อวิ่ง บนมือถือใช้จอยทางซ้าย หรือแตะพื้นเพื่อวิ่งอัตโนมัติ</p>
-      <p>แตะสิ่งมีชีวิตหรือกด Space เพื่อโจมตีต่อเนื่อง เดินเพื่อยกเลิก กด 1 ใช้ Nova Pulse และ 2 ฟื้นพลัง กด X เพื่อกางหรือเก็บเต็นท์ คลิกขวาค้างแล้วลากเพื่อหมุนกล้อง ซูมด้วยล้อเมาส์หรือใช้สองนิ้วบนจอสัมผัส</p>
+      <p>แตะสิ่งมีชีวิตหรือกด Space เพื่อโจมตีต่อเนื่อง เดินเพื่อยกเลิก กด 1 ใช้ Nova Pulse และ 2 ฟื้นพลัง กด X เพื่อกางหรือเก็บเต็นท์ คลิกขวาที่เต็นท์เพื่อเปลี่ยนสี ดับเบิลคลิกขวาเพื่อคืนมุมกล้อง คลิกขวาลากเพื่อหมุน ซูมด้วยล้อเมาส์หรือใช้สองนิ้วบนจอสัมผัส</p>
       <p>แตะภารกิจเพื่อเดินไปเก็บหินหรือส่งวิจัย แตะรูปผู้เล่นหรือกด C เพื่อเปิดแท็บเล็ตและจัดอุปกรณ์</p>
-      <div class="row"><b>Rara Earth Online</b><small id="online"></small></div>`)
+      <p>คลิกช่องว่างเพื่อลงทะเบียนคีย์ลัด คลิกขวาเพื่อแก้ไข แถวที่เปิดและมีคำสั่งอยู่จะใช้แทนปุ่มเดิม กดลูกศรเพื่อเดินได้ตลอด</p></section>`)
     style()
-    let pan
-    body.onpointerdown=e=>{
-      if(e.pointerType!=='mouse'||e.button||e.target.closest('input,select'))return
-      pan={y:e.clientY,top:dialog.scrollTop}
-      e.target.setPointerCapture(e.pointerId)
+    const sections=['general','graphics','sound','account']
+    function tab(i){
+      sections.forEach((k,j)=>$(k).hidden=j!==i)
+      for(const b of body.querySelectorAll('[data-pref]'))b.setAttribute('aria-pressed',+b.dataset.pref===i)
     }
-    body.onpointermove=e=>{
-      if(!pan||Math.abs(e.clientY-pan.y)<6)return
-      body.setPointerCapture(e.pointerId)
-      dialog.scrollTop=pan.top+pan.y-e.clientY
+    for(const b of body.querySelectorAll('[data-pref]'))b.onclick=()=>tab(+b.dataset.pref)
+    tab(0)
+    $('weather').checked=o.weather
+    $('weather').onchange=e=>{o.weather=e.target.checked;store('weather',o.weather)}
+    function refreshSound(){
+      $('audio').innerHTML=icon(audio.enabled?'audio':'mute')+' เสียงเกม <b>'+(audio.enabled?'ON':'OFF')+'</b>'
+      $('audio').setAttribute('aria-pressed',audio.enabled)
     }
-    body.onpointercancel=body.onpointerup=()=>{pan=null}
+    refreshSound()
+    $('audio').onclick=()=>{audio.enabled=!audio.enabled;store('sound',audio.enabled);refreshSound();sound(580,822)}
+    $('volume').value=audio.volume*100
+    $('volume').oninput=e=>{audio.volume=+e.target.value/100;store('volume',audio.volume)}
     for(const b of body.querySelectorAll('[data-theme]'))b.onclick=()=>{
       store('tabletTheme',+b.dataset.theme)
       for(const el of b.parentElement.children)el.setAttribute('aria-pressed',el===b)
@@ -149,43 +172,12 @@ export function panels(view,client,self,notice,sound){
     $('minus').onclick=()=>o.zoom=Math.max(.44,o.zoom-.125)
     $('plus').onclick=()=>o.zoom=Math.min(1.75,o.zoom+.125)
   }
-  function chat(){
-    show('chatPanel','แชตในพื้นที่','<div id="messages"></div><form id="sendChat" class="row"><input id="message" maxlength="100" autocomplete="off" placeholder="พิมพ์ข้อความ…" aria-label="แชต"><button class="main">ส่ง</button></form>')
-    function refresh(){
-      const messages=$('messages')
-      messages.replaceChildren()
-      if(!log.length)messages.textContent=client.mode==='online'?'ผู้เล่นในพื้นที่ '+client.state.players.length+' คน':'กำลังเล่นคนเดียว'
-      for(const s of log){
-        const line=document.createElement('div')
-        line.textContent=s
-        messages.appendChild(line)
-      }
-      messages.scrollTop=messages.scrollHeight
-    }
-    refresh()
-    $('message').focus()
-    $('sendChat').onsubmit=e=>{
-      e.preventDefault()
-      const text=$('message').value.trim()
-      if(text)send({cmd:'say',text})
-      $('message').value=''
-    }
-  }
-  const handlers={bag,skills,profile:custom,quest,settings,radar:openMap,chat}
+  const handlers={bag,skills,profile:custom,quest,settings,radar:openMap}
   for(const [id,fn] of Object.entries(handlers))$(id).onclick=fn
-  function line(e){
-    const msg=e.name+'  ·  '+e.text
-    log.push(msg)
-    if(log.length>45)log.shift()
-    if(current==='chatPanel'){
-      const div=document.createElement('div')
-      div.textContent=msg
-      $('messages').appendChild(div)
-      $('messages').scrollTop=$('messages').scrollHeight
-    }else if(e.id!==client.id)notice(msg.slice(0,35))
-  }
   function update(){
+    chat.update()
     if(!dialog.open)return
+    if(updateApp)return updateApp()
     const p=self()
     if(current==='tablet')device.update()
     if(current==='mapPanel')map($('largeMap'),client.state,p,0,true)
@@ -194,5 +186,5 @@ export function panels(view,client,self,notice,sound){
       $('online').textContent=client.mode==='online'?client.state.players.length+' คนออนไลน์':'โหมดเล่นคนเดียว'
     }
   }
-  return {update,line}
+  return {update,line:chat.line,app}
 }

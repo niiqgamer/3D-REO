@@ -1,12 +1,14 @@
 import {createView} from './render.js'
 import {applyIcons,icon} from './icons.js'
-import {connect,store,load} from './network.js'
-import {dist,zoneId,safe,LAB} from './world.js'
+import {connect,load} from './network.js'
+import {dist,safe,LAB,portals} from './world.js'
 import {pointers} from './pointers.js'
-import {catalog,jobs,strike} from './catalog.js'
+import {catalog,jobs} from './catalog.js'
 import {maxHP,XP} from './game.js'
 import {map} from './map.js'
-import {panels,$,buttons} from './panels.js'
+import {shortcuts} from './hud.js'
+import {maxSP,skillXP,favored} from './field.js'
+import {panels,$} from './panels.js'
 
 applyIcons()
 let view
@@ -17,12 +19,15 @@ try{
   throw e
 }
 const o=view.options
+o.weather=load('weather',true)
 o.quality=load('quality',o.quality)
 view.resize()
 const touch=matchMedia('(pointer:coarse)').matches||innerWidth<740
-let audio,enabled=load('sound',true)
+let audio
+const soundPrefs={enabled:load('sound',true),volume:load('volume',1)}
 function sound(hz,end=hz,duration=.137,vol=.063){
-  if(!enabled||!audio)return
+  if(!soundPrefs.enabled||!soundPrefs.volume||!audio)return
+  vol*=soundPrefs.volume
   const tone=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime
   tone.type='sine'
   tone.frequency.setValueAtTime(hz,now)
@@ -42,19 +47,11 @@ addEventListener('pointerdown',e=>{
   unlock()
   if(e.target.closest('button'))sound(480,760,.096,.036)
 })
-function audioIcon(){$('audio').innerHTML=icon(enabled?'audio':'mute')}
-audioIcon()
-$('audio').onclick=()=>{
-  enabled=!enabled
-  store('sound',enabled)
-  audioIcon()
-  sound(580,822)
-}
-
 const client=connect(event)
 const send=client.send
 const self=()=>client.state?.players.find(p=>p.id===client.id)
-const menu=panels(view,client,self,notice,sound)
+const menu=panels(view,client,self,notice,sound,soundPrefs)
+const bar=shortcuts(self,send,()=>menu.app())
 let action=null,started=false,lastMode='',hintTime=0
 const labels=new Map()
 function notice(text){
@@ -82,6 +79,8 @@ function label(key,cls,text,x,y,z){
 function event(e){
   if(e.kind==='chat'){menu.line(e);return}
   if(e.id!==client.id&&e.kind!=='damage'&&e.kind!=='pulse')return
+  if(['xp','skillxp','level','loot','info'].includes(e.kind))menu.line(e)
+  if(e.kind==='skillxp')return
   view.effect(e)
   if(['xp','damage','hurt','heal'].includes(e.kind)){
     const key=Symbol()
@@ -101,33 +100,36 @@ function event(e){
   }
 }
 function chooseAction(p){
+  if(p.sit)return {cmd:'tentApp',text:'แต่งเต็นท์'}
+  const gate=portals[p.area]
+  if(dist(p,gate)<5)return {cmd:'go',x:gate.x,z:gate.z,text:'ไป '+catalog.maps[1-p.area].name}
   const n=client.state.nodes.find(n=>!n.time&&dist(n,p)<2.07)
   if(n)return {cmd:'collect',id:n.id,text:'เก็บตัวอย่าง'}
   if(dist(p,LAB)<2.37&&p.stone>=catalog.quests[0].goal)return {cmd:'lab',text:'ส่งตัวอย่าง'}
   return null
 }
-$('action').onclick=()=>{if(action)send(action)}
+$('action').onclick=()=>{if(action?.cmd==='tentApp')menu.app(true);else if(action)send(action)}
 function combat(i,id){
   if(!self()||self().dead)return
   send(i===2?{cmd:'heal'}:{cmd:'attack',id,skill:i})
   if(i!==2&&safe(self()))notice('กำลังเดินไปหาเป้าหมาย')
 }
-buttons.forEach((id,i)=>$(id).onclick=()=>combat(i))
 $('sit').onclick=()=>send({cmd:'sit'})
 const gameCanvas=$('game'),cursor=pointers(gameCanvas)
-let mouse=null,orbit=null,hover=null
+let mouse=null,orbit=null,hover=null,lastRight=null
 function pickAt(x,y){
+  if(self()?.area)return null
   let pick=null,closest=Infinity
   const check=(thing,h,r)=>{
     if(thing.hp===0||thing.time>0)return
     const a=view.place(thing.x,thing.z,h),edge=view.place(thing.x,thing.z,0)
-    const size=Math.max(touch?30:16,Math.abs(edge.y-a.y)*r)
+    const size=Math.max(touch?24:12,Math.abs(edge.y-a.y)*r)
     const d=Math.hypot((a.x-x)*1.19,a.y-y)/size
     if(d<=1&&d<closest){closest=d;pick=thing}
   }
   for(const m of client.state.enemies)check(m,m.elite?1.12:.828,1.22)
   for(const n of client.state.nodes)check(n,.71,1.17)
-  check(LAB,1,1)
+  check(LAB,1,.78)
   return pick
 }
 const contacts=new Map()
@@ -145,14 +147,22 @@ gameCanvas.onpointerdown=e=>{
   }
   if(e.button===2){
     mouse=null
-    orbit={x:e.clientX,yaw:o.yaw}
+    orbit={x:e.clientX,y:e.clientY,yaw:o.yaw,moved:false}
     gameCanvas.setPointerCapture(e.pointerId)
-  }else if(e.button===0)mouse=[e.clientX,e.clientY]
+  }else if(e.button===0&&self()){
+    if(e.pointerType==='mouse'){
+      mouse=null
+      clickWorld(e.clientX,e.clientY)
+    }else mouse=[e.clientX,e.clientY]
+  }
 }
 gameCanvas.onpointermove=e=>{
   if(contacts.has(e.pointerId))contacts.set(e.pointerId,{x:e.clientX,y:e.clientY})
   if(pinch&&contacts.size>=2)o.zoom=Math.max(.44,Math.min(1.75,pinch.zoom*span()/pinch.size))
-  if(orbit)o.yaw=orbit.yaw-(e.clientX-orbit.x)*.008
+  if(orbit){
+    if(Math.hypot(e.clientX-orbit.x,e.clientY-orbit.y)>5)orbit.moved=true
+    if(orbit.moved)o.yaw=orbit.yaw-(e.clientX-orbit.x)*.008
+  }
   if(e.pointerType==='mouse')hover={x:e.clientX,y:e.clientY}
 }
 gameCanvas.onpointerleave=()=>{hover=null}
@@ -164,12 +174,28 @@ gameCanvas.onlostpointercapture=gameCanvas.onpointercancel=e=>{
 gameCanvas.onpointerup=e=>{
   contacts.delete(e.pointerId)
   if(contacts.size<2)pinch=null
-  if(orbit||e.button!==0){orbit=null;mouse=null;return}
+  if(orbit||e.button!==0){
+    const x=e.clientX,y=e.clientY
+    if(orbit&&!orbit.moved&&e.button===2){
+      if(self()?.sit&&view.onTent(client.id,x,y)){lastRight=null;menu.app(true)}
+      else if(lastRight&&e.timeStamp-lastRight.at<420&&Math.hypot(x-lastRight.x,y-lastRight.y)<12){
+        o.yaw=0;o.zoom=1;lastRight=null
+      }else lastRight={x,y,at:e.timeStamp}
+    }else lastRight=null
+    orbit=null;mouse=null;return
+  }
   if(!mouse||!self())return
   const x=e.clientX,y=e.clientY
   if(Math.hypot(mouse[0]-x,mouse[1]-y)>20){mouse=null;return}
   mouse=null
-  const point=view.unproject(x,y)
+  clickWorld(x,y)
+}
+function clickWorld(x,y){
+  if(down.size)stop()
+  const gate=portals[self().area]
+  const center=view.place(gate.x,gate.z,1.35)
+  const base=view.place(gate.x,gate.z)
+  const point=Math.hypot(center.x-x,center.y-y)<Math.abs(base.y-center.y)*1.2?gate:view.unproject(x,y)
   const pick=pickAt(x,y)
   if(pick){
     if(pick===LAB){if(self().stone<catalog.quests[0].goal)$('quest').click();else send({cmd:'lab'})}
@@ -218,15 +244,18 @@ pad.onlostpointercapture=stop
 addEventListener('blur',stop)
 addEventListener('stopmovement',stop)
 addEventListener('keydown',e=>{
-  if(!self()||$('panel').open||e.ctrlKey||e.altKey||e.metaKey)return
+  if(!self()||$('panel').open||e.target.closest('input,select,textarea')||e.ctrlKey||e.altKey||e.metaKey)return
   unlock()
+  if(bar.press(e)){e.preventDefault();return}
   if(moveKeys.includes(e.code)){
     e.preventDefault()
     down.add(e.code);move()
     return
   }
   if(e.repeat)return
-  const btn={KeyX:'sit',KeyB:'bag',KeyK:'skills',KeyM:'radar',KeyC:'profile',Enter:'chat',Escape:'settings',Space:'attack',Digit1:'pulse',Digit2:'heal',KeyF:'action'}[e.code]
+  if(e.code==='Space'){e.preventDefault();combat(0,self().selected??undefined);return}
+  if(e.code==='Escape'&&!$('chatBox').hidden){$('chat').click();return}
+  const btn={KeyX:'sit',KeyB:'bag',KeyK:'skills',KeyM:'radar',KeyC:'profile',Enter:'chat',Escape:'settings',KeyF:'action'}[e.code]
   if(btn){e.preventDefault();$(btn).click()}
 })
 addEventListener('keyup',e=>{if(down.delete(e.code))move()})
@@ -248,24 +277,39 @@ function hud(p){
   $('tip').style.opacity=p.walk>.25||p.sit||performance.now()-hintTime>17000?0:1
   text('playerName',p.name)
   text('jobName',jobs[p.job])
-  const attackIcon=['slash','thrust'].includes(strike(p))?'blade':'fist'
-  if($('attack').dataset.icon!==attackIcon){
-    $('attack').querySelector('svg').outerHTML=icon(attackIcon)
-    $('attack').dataset.icon=attackIcon
-  }
+  bar.update(p)
   if((hover||orbit)&&!$('panel').open){
     const target=hover&&pickAt(hover.x,hover.y)
     cursor(orbit?'rotate':target?.hp?'enemy':target&&target!==LAB?'loot':'hand',performance.now())
   }else cursor('hand',0)
-  text('lv','Lv. '+p.lv)
+  text('lv','Base Lv. '+p.lv)
+  text('skillLevel','Skill Lv. '+p.skillLevel)
   text('hp',Math.ceil(p.hp)+' / '+maxHP(p.lv))
-  text('xp',p.xp+' / '+XP(p.lv))
-  document.querySelector('.health i').style.width=100*p.hp/maxHP(p.lv)+'%'
-  document.querySelector('.exp i').style.width=100*p.xp/XP(p.lv)+'%'
+  text('energy',Math.floor(p.energy)+' / '+maxSP(p.lv))
+  text('buffs',[p.ward?'DEF +'+p.ward+' • '+Math.ceil(p.wardTime)+'s':'',p.boost?'ATK +'+p.boost+' • '+Math.ceil(p.boostTime)+'s':''].filter(Boolean).join('   '))
+  $('buffs').hidden=!(p.ward||p.boost)
+  for(const [id,n,max] of [['hp',p.hp,maxHP(p.lv)],['energy',p.energy,maxSP(p.lv)],['xp',p.xp,XP(p.lv)],['skillExp',p.skillExp,skillXP(p.skillLevel)]]){
+    const pc=100*n/max,el=$(id)
+    el.parentElement.querySelector('i').style.width=pc+'%'
+    if(id==='xp'||id==='skillExp')text(id,pc.toFixed(2).padStart(5,'0')+'%')
+    else el.parentElement.style.setProperty('--shade',Math.max(0,1-pc/65))
+  }
+  const sky=client.state.sky
+  const m=client.state.enemies[p.selected]
+  $('target').hidden=!m?.hp
+  if(m?.hp){
+    const spec=catalog.monsters[m.type]
+    text('monsterName',(m.elite?'★ ':'')+spec.name+' • Lv. '+m.level)
+    text('monsterHP',m.hp+' / '+m.max)
+    text('affinity',(spec.nocturnal?'☾':'☀')+(favored(spec,sky)?' ATK +10%':' ATK −10%'))
+    $('target').querySelector('i').style.width=m.hp/m.max*100+'%'
+  }
+  const weather={rain:'ฝนเบา',wind:'ลมแรง',snow:'หิมะ',clear:'โปร่ง'}
+  text('sky',(sky.night?'☾ กลางคืน':'☀ กลางวัน')+'  '+Math.floor(sky.remaining/60)+':'+String(sky.remaining%60).padStart(2,'0')+'  •  '+weather[sky.weather])
   text('qtitle',catalog.quests[0].name)
   text('qcount',Math.min(p.stone,catalog.quests[0].goal)+'/'+catalog.quests[0].goal)
   text('qdesc',p.stone<catalog.quests[0].goal?catalog.quests[0].objective:'ส่งหินที่ศูนย์วิจัย')
-  text('location',safe(p)?'Aurora Base':catalog.zones[zoneId(p)].name)
+  text('location',catalog.maps[p.area].name)
   $('location').dataset.zone=safe(p)?'base':'wild'
   $('sp').hidden=p.sp===0
   text('sp',String(p.sp))
@@ -276,15 +320,12 @@ function hud(p){
   }
   action=chooseAction(p)
   $('action').hidden=!action
-  if(action&&$('action').dataset.cmd!==action.cmd){
-    $('action').dataset.cmd=action.cmd
-    $('action').innerHTML='<kbd>F</kbd>'+action.text
+  if(action&&$('action').dataset.label!==action.text){
+    $('action').dataset.label=action.text
+    const kbd=document.createElement('kbd')
+    kbd.textContent='F'
+    $('action').replaceChildren(kbd,action.text)
   }
-  buttons.forEach((id,i)=>{
-    const el=$(id).querySelector('span'),cd=p.cd[i]
-    el.style.background=cd>.02?'conic-gradient(#26385b96 '+cd/catalog.skills[i].cooldown*100+'%,transparent 0%)':'none'
-    el.textContent=cd>.02&&i?Math.ceil(cd):''
-  })
   $('respawn').hidden=!p.dead
   if(p.dead)text('respawn','กำลังกลับฐานใน '+Math.ceil(p.dead)+' วินาที')
   map($('minimap'),client.state,p,o.yaw)
@@ -294,6 +335,11 @@ function hud(p){
 }
 function updateLabels(p){
   const seen=new Set()
+  const gate=portals[p.area]
+  if(dist(p,gate)<12&&dist(p,gate)>5){
+    label('gate','portal','✦ '+catalog.maps[1-p.area].name,gate.x,3.23,gate.z)
+    seen.add('gate')
+  }
   for(const [id,actor] of view.actors){
     const v=client.state.players.find(q=>q.id===id)
     if(!v||v.dead||!actor.group.visible)continue

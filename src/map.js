@@ -1,4 +1,4 @@
-import {river,bridges,trees,LAB,limit} from './world.js'
+import {river,bridges,trees,LAB,limit,portals,houses} from './world.js'
 import {roads} from './terrain.js'
 import {catalog} from './catalog.js'
 const star=new Path2D('M0 -1.14 L.34 -.38 1.1 -.33 .55 .19 .69 .94 0 .59 -.69 .94 -.55 .19 -1.1 -.33 -.34 -.38Z')
@@ -16,8 +16,8 @@ basin.lineTo(-37,29)
 basin.closePath()
 export function map(canvas,state,me,heading=0,full=false){
   const w=canvas.width,h=canvas.height,c=canvas.getContext('2d')
-  const scale=full?Math.min(w/76,h/88):w/27
-  const px=full?0:me.x,pz=full?-13:me.z
+  const scale=me.area?(full?w/34:w/27):full?Math.min(w/76,h/88):w/27
+  const px=full?0:me.x,pz=full?(me.area?88:-13):me.z
   const dot=(x,z,r,col)=>{
     c.fillStyle=col;c.beginPath();c.arc(x,z,r,0,Math.PI*2);c.fill()
   }
@@ -29,6 +29,11 @@ export function map(canvas,state,me,heading=0,full=false){
   c.scale(scale,scale)
   c.rotate(heading)
   c.translate(-px,-pz)
+  if(me.area){
+    c.fillStyle='#89afb1';c.fillRect(-14,75,28,26)
+    c.fillStyle='#d4bdad';c.fillRect(-2,75,4,26);c.fillRect(-14,86,28,4)
+    for(const [x,z] of houses){dot(x,z,2.4,'#4a4266');dot(x,z,2,'#eb9a70')}
+  }else{
   c.save()
   c.beginPath()
   c.rect(limit.left,limit.top,limit.right-limit.left,limit.bottom-limit.top)
@@ -77,7 +82,15 @@ export function map(canvas,state,me,heading=0,full=false){
       c.stroke(star);c.fill(star);c.restore()
     }else{dot(m.x,m.z,.538,'#fff3d9');dot(m.x,m.z,.414,'#d94354')}
   }
-  for(const p of state.players)if(me.id!==p.id)dot(p.x,p.z,.58,'white')
+  }
+  const gate=portals[me.area]
+  dot(gate.x,gate.z,1.35,'#49326c');dot(gate.x,gate.z,.96,'#83fffd')
+  if(full){
+    c.font='600 1.55px Fredoka';c.textAlign='center';c.lineWidth=.37;c.strokeStyle='#302847';c.fillStyle='#e4ffff'
+    const name='✦ '+catalog.maps[1-me.area].name
+    c.strokeText(name,0,gate.z-1.7);c.fillText(name,0,gate.z-1.7)
+  }
+  for(const p of state.players)if(me.area===p.area&&me.id!==p.id)dot(p.x,p.z,.58,'white')
   c.translate(me.x,me.z);c.rotate(-me.yaw)
   c.strokeStyle='white';c.lineWidth=.35;c.fillStyle='#272644'
   c.stroke(arrow);c.fill(arrow)

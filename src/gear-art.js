@@ -19,7 +19,16 @@ const itemArt=[
   'orbit-guard'
 ]
 
+export function fieldArt(index){
+  return `<span class="fieldIcon gear-art" style="background-position:${index%3*50}% ${index>=3?100:0}%"></span>`
+}
+export function skillArt(id){
+  if(id>=3)return fieldArt(id)
+  const name=['star-punch','nova-pulse','regen'][id]
+  return `<img class="tablet-icon" src="public/tablet-${name}.png" alt="" draggable="false">`
+}
 export function gearArt(id){
+  if(id>=17)return fieldArt(id-17)
   return `<img class="gear-art" src="./public/item-${itemArt[id]}.png" alt="" draggable="false">`
 }
 

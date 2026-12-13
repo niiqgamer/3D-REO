@@ -177,7 +177,7 @@ export function createView(canvas){
       g.position.y= Math.abs(v.z-river(v.x))<2.37&&bridges.some(b=>Math.abs(v.x-b)<1.55)?.11:0
       const resting=camping(a,v,world,dt,heading)
       const action=v.dead?'death':v.hit>0&&v.pose!=='attack'?'hit':resting?(a.fold>.32?'walk':'cast'):holding?'tablet':v.pose
-      animate(a,action,time,dt,resting?a.fold*2:v.dead?Math.min(1,(3-v.dead)*1.34):v.time?1-v.action/v.time:0)
+      animate(a,action,action==='walk'||action==='run'?time*1.3:time,dt,resting?a.fold*2:v.dead?Math.min(1,(3-v.dead)*1.34):v.time?1-v.action/v.time:0)
       impact(a,action,v.time?1-v.action/v.time:0)
       a.mesh.material.emissive.setHex(v.hit>0?0x882212:0)
     }
@@ -187,7 +187,8 @@ export function createView(canvas){
     fit(camera,sw,sh,vh)
     world.fog.far=49+Math.max(0,vh-11)
     const range=Math.max(19,Math.hypot(camera.right,camera.top*1.94)+4)
-    heading=mix(heading,options.yaw,1-Math.exp(-dt*9))
+    const turn=options.yaw-heading
+    heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*9))
     look(camera,x,1.127,z,heading,.543)
     if(!p.area)cull(x,z,heading,camera.right,camera.top)
     lock.visible=false
@@ -196,7 +197,7 @@ export function createView(canvas){
     select.position.set(x,y+.015,z)
     select.visible=!p.dead
     select.scale.setScalar(1+.042*Math.sin(time*2.53))
-    const lag=1-Math.exp(-dt*4)
+    const lag=Math.hypot(botX-x,botZ-z)>8?1:1-Math.exp(-dt*4)
     botX=mix(botX,x+1.339*Math.cos(heading),lag)
     botZ=mix(botZ,z-.089-1.339*Math.sin(heading),lag)
     friend.position.set(botX,1.474+.097*Math.sin(time*2.43),botZ)
