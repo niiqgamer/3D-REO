@@ -1,5 +1,5 @@
 import {catalog} from './catalog.js'
-import {glove} from './gear-art.js'
+import {glove,elementTag} from './gear-art.js'
 import {icon} from './icons.js'
 import {modes,tentColors,candidates,recoveryKeys,autoSettings} from './field.js'
 import {art,title} from './hud.js'
@@ -57,6 +57,7 @@ export function openApp(tent,client,self,show,close){
   function basic(){
     const row=(key,label)=>`<section><h3>${label}</h3><div class="registerRow">${cfg[key].map((id,i)=>`<button class="slot" data-pick="${key}-${i}" title="${id===null?label+' '+(i+1):escape(title(id))}"><kbd>${i+1}</kbd>${id===null?'＋':art(id)}</button>`).join('')}</div></section>`
     return `<div class="row"><h3>รูปแบบการต่อสู้</h3><button class="main" id="mode">${modes[cfg.mode]} ↻</button></div>
+    ${toggle('pickup','เก็บของอัตโนมัติ',cfg.pickup)}
     ${row('active','Active Skills')}${row('buff','Buff Skills')}${row('item','Item Buff')}
     <p>แตะช่องเพื่อลงทะเบียน • วนจากซ้ายไปขวา ข้ามช่องที่ยังติดคูลดาวน์ และต่อบัฟเมื่อหมดเวลา</p>`
   }
@@ -66,7 +67,7 @@ export function openApp(tent,client,self,show,close){
     return `<div class="choices">${['สู้มอนทุกตัวในแมพ','เลือกมอนเพื่อสู้'].map((t,i)=>`<button data-all="${1-i}" aria-pressed="${cfg.all===!i}">${t}</button>`).join('')}</div>
       ${toggle('counter','สู้กลับเมื่อโดนตี',cfg.counter)}
       <h3>${escape(catalog.maps[self().area].name)}</h3>
-      <div class="mobList">${list.map(m=>`<button data-type="${m.id}" aria-pressed="${cfg.all||cfg.targets.includes(m.id)}">${m.elite?'★ ':''}${escape(m.name)}<small>Lv. ${m.level} · ${m.nocturnal?'☾':'☀'}</small></button>`).join('')||'ไม่มีมอนสเตอร์ในเมือง'}</div>`
+      <div class="mobList">${list.map(m=>`<button data-type="${m.id}" aria-pressed="${cfg.all||cfg.targets.includes(m.id)}"><span>${m.elite?'★ ':''}${escape(m.name)} <small>Lv. ${m.level} ${m.nocturnal?'☾':'☀'}</small></span>${elementTag(m.element)}</button>`).join('')||'ไม่มีมอนสเตอร์ในเมือง'}</div>`
   }
   function recovery(){
     return recoveryKeys.map((k,i)=>{
@@ -80,7 +81,7 @@ export function openApp(tent,client,self,show,close){
     return `${toggle('idle','Offline Idle',cfg.idle)}
       <p>เปิดแล้วปิดเกมได้เลย คำนวณผล Auto สูงสุด 6 ชั่วโมงเมื่อกลับเข้าเกม</p>
       ${toggle('storage','Auto storage',cfg.storage)}
-      <p>ส่งของดรอปจากมอนเข้าคลังทันที ถอนกลับเข้ากระเป๋าเพื่อใช้หรือส่งเควส</p>
+      <p>ส่งของที่เก็บจากพื้นเข้าคลัง หากต้องการให้ Auto เดินเก็บ ให้เปิดเก็บของอัตโนมัติใน Basic Setup</p>
       <h3>คลังระยะไกล</h3><div class="mobList">${vault.map(([id,n])=>`<button data-withdraw="${id}">ถอน ${escape(catalog.items[id].name)} × ${n}</button>`).join('')||'ยังไม่มีไอเท็ม'}</div>`
   }
   function draw(){

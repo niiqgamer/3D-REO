@@ -17,6 +17,8 @@ export function light(scene,shadow=false){
   return key
 }
 let gradient
+// Diameter of the floating night lights in CSS pixels. softSpot reaches half opacity near 55% of its radius.
+export const moteDiameter=10
 export function softSpot(){
   if(gradient) return gradient
   const c=document.createElement('canvas')

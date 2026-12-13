@@ -1,4 +1,12 @@
 const icons={
+  dice:'<g transform="rotate(-13 16 16)"><rect x="4" y="4" width="24" height="24" rx="6"/><path stroke-width="4" d="M10.5 10.5h.1m10.9 0h.1M16 16h.1m-5.6 5.5h.1m10.9 0h.1"/></g>',
+  inspect:'<circle cx="13" cy="13" r="9"/><path d="m20 20 8 8M9 13h8m-4-4v8"/>',
+  auto:`<path class="play" fill="currentColor" d="M10 6 26 16 10 26Z"/>
+    <g class="pause">
+      <circle cx="16" cy="16" r="14" opacity=".22"/>
+      <circle class="spinner" cx="16" cy="16" r="14" stroke-dasharray="56 32"/>
+      <path stroke-width="4.5" d="M12 10.5v11m8-11v11"/>
+    </g>`,
   back:'<path d="m20 7-9 9 9 9"/>',
   rotate:'<path d="M5 15a11 11 0 1 1 3 9M4 6v10h10"/>',
   heart:'<path fill="white" stroke="none" d="M16 28 4 17C-5 6 10-2 16 8 22-2 37 6 28 17Z"/>',

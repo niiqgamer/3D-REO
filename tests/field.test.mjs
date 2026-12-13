@@ -35,6 +35,7 @@ test('clicking interrupts casting immediately, preserves cooldown and reaches wa
 test('passive patrols, selection, retaliation and HP changes',()=>{
   const g=createGame(),p=g.add(1),m=g.enemies[0]
   p.x=m.x;p.z=m.z
+  m.x=m.homeX=4.65;m.z=m.homeZ=-10.23
   m.pause=0
   m.roam={x:m.x+.75,z:m.z}
   run(g,5)
@@ -164,7 +165,7 @@ test('SQLite retains auto settings, tent and vault and settles at most six hours
   })
   const g=createGame(db.data,()=>0),p=g.add('pilot')
   g.input(p,{cmd:'tent',id:4})
-  g.input(p,{cmd:'config',config:{mode:0,all:false,targets:[1],idle:true,storage:true}})
+  g.input(p,{cmd:'config',config:{mode:0,all:false,targets:[1],idle:true,storage:true,pickup:true}})
   p.offlineSince=10000
   db.save('key',p)
   const saved=db.read('key')
@@ -174,6 +175,7 @@ test('SQLite retains auto settings, tent and vault and settles at most six hours
   assert.equal(resumeIdle(saved,db.data,10000+11*3600000),undefined)
   const back=g.add('return',saved)
   assert.equal(back.tent,4)
+  assert.equal(back.config.pickup,true)
   assert.ok(back.vault[13]>0)
   assert.equal(back.cores,0)
   g.input(back,{cmd:'withdraw',id:13})

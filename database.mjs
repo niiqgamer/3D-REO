@@ -1,6 +1,7 @@
 import {DatabaseSync} from 'node:sqlite'
 import {mkdirSync,readFileSync,readdirSync} from 'node:fs'
 import {join} from 'node:path'
+import {elements} from './src/elements.js'
 import {catalog,starter} from './src/catalog.js'
 import {tonics,autoSettings} from './src/field.js'
 import {nests,deposits} from './src/world.js'
@@ -34,7 +35,11 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
   atomic(()=>{
     for(const field of ['job','haircut','faceId','issued','scandium','yttrium'])if(!columns.includes(field))
       db.exec('ALTER TABLE players ADD COLUMN '+field+' INTEGER NOT NULL DEFAULT 0')
-    for(const [table,fields] of Object.entries({monsters:{nocturnal:'INTEGER'},skills:{role:'TEXT',cost:'INTEGER'},items:{category:'TEXT',cooldown:'REAL'}})){
+    const element="TEXT CHECK(element IN ('"+Object.keys(elements).join("','")+"'))"
+    for(const [table,fields] of Object.entries({
+      monsters:{nocturnal:'INTEGER',element:element+" NOT NULL DEFAULT 'neutral'"},
+      skills:{role:'TEXT',cost:'INTEGER',element},items:{category:'TEXT',cooldown:'REAL',element}
+    })){
       const known=db.prepare('PRAGMA table_info('+table+')').all().map(r=>r.name)
       for(const [key,type] of Object.entries(fields))if(!known.includes(key)){
         db.exec('ALTER TABLE '+table+' ADD COLUMN '+key+' '+type)
@@ -42,7 +47,7 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
         for(const row of catalog[table])fill.run(row[key],row.id)
       }
     }
-    db.exec('PRAGMA user_version=4')
+    db.exec('PRAGMA user_version=5')
   })
   const statement=new Map()
   function sql(q){
@@ -67,7 +72,7 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
   const data={...content,nests:content.spawns.map(({x,z,monster})=>{
     const m=content.monsters[monster]
     return [x,z,m.species,m.elite]
-  }),deposits:content.deposits.map(p=>[p.x,p.z])}
+  }),deposits:content.deposits.map(p=>[p.x,p.z,p.item])}
   const exists=key=>!!sql('SELECT 1 FROM players WHERE token=?').get(key)
   function save(key,p){
     atomic(()=>{

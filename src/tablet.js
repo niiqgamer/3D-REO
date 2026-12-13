@@ -1,9 +1,10 @@
-import {catalog,bonus,statNames,power,stats,jobs} from './catalog.js'
+import {catalog,bonus,statNames,power,stats,jobs,attackElement} from './catalog.js'
+import {elements,elementScale} from './elements.js'
 import {maxHP,XP} from './game.js'
 import {icon} from './icons.js'
 import {inventory} from './inventory.js'
 import {maxSP,skillXP} from './field.js'
-import {glove,skillArt} from './gear-art.js'
+import {glove,skillArt,elementTag} from './gear-art.js'
 
 const $=id=>document.getElementById(id)
 import {load} from './network.js'
@@ -11,9 +12,21 @@ const tabs=['Inventory','Stats','Quests','Skills']
 const titles=['Inventory','Stats','Research log','Skills']
 const tabletIcon=name=>`<img class="tablet-icon" src="public/tablet-${name}.png" alt="" draggable="false">`
 const htmlText=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function elementChart(){
+  const order=['wind','water','fire','earth','spirit','holy','dark','neutral']
+  const headings=order.map(key=>`<th scope="col"><span>${elements[key].name}</span></th>`).join('')
+  const rows=order.map(a=>{
+    const cells=order.map(b=>{
+      const factor=elementScale(a,b)
+      return `<td data-factor="${factor}">${factor===1?'–':factor===.5?'½':'×'+factor}</td>`
+    })
+    return `<tr><th scope="row">${elementTag(a)}</th>${cells.join('')}</tr>`
+  })
+  return `<table><thead><tr><th>โจมตี ↓</th>${headings}</tr></thead><tbody>${rows.join('')}</tbody></table>`
+}
 export function tablet({view,client,self,close,navigate}){
   const opt=view.options,send=client.send
-  let section=0,stamp
+  let section=0,stamp,chartOpen=false
   const bag=inventory(self,send,showTab)
   const renderProfile=()=>{
     const p=self()
@@ -58,7 +71,7 @@ export function tablet({view,client,self,close,navigate}){
     const p=self()
     $('pageContent').innerHTML=`<div class="row"><b>แต้มสกิลคงเหลือ</b><strong>${p.sp} แต้ม</strong></div>
       <div class="taskList">${catalog.skills.map(s=>`<div class="line">
-       <div class="ability ability${s.id}">${skillArt(s.id)}</div><div><b>${htmlText(s.name)} · Lv. ${p.ranks[s.id]} / ${s.max_rank}</b>
+       <div class="ability ability${s.id}">${skillArt(s.id)}</div><div><b>${htmlText(s.name)} · Lv. ${p.ranks[s.id]} / ${s.max_rank}</b> ${s.id===0||s.role==='active'?elementTag(attackElement(p,s.id)):''}
         <p>${['โจมตี','พลังรอบตัว','ฟื้น HP','ฟื้น SP','DEF 30 วิ +','โจมตีระยะไกล'][s.id]} ${power(p,s.id)} · ${s.cost} SP · ${s.cooldown} วินาที</p></div>
        <button class="main upgrade" ${p.sp<1||p.ranks[s.id]>=s.max_rank?'disabled':''}>${p.ranks[s.id]>=s.max_rank?'MAX':'+1'}</button></div>`).join('')}</div>
       <p>เมื่อ Base Level หรือ Skill Level เพิ่มจะได้รับ 1 แต้ม อัปสกิลได้จนถึงระดับสูงสุด</p>`
@@ -67,7 +80,12 @@ export function tablet({view,client,self,close,navigate}){
   function attributes(){
     const p=self(),a=stats(p)
     const row=(name,value)=>`<div class="line"><span>${name}</span><b>${value}</b></div>`
-    $('pageContent').innerHTML=`<h3>Basic Stats</h3>
+    $('pageContent').innerHTML=`<details id="elementChart" ${chartOpen?'open':''}>
+      <summary><span>ธาตุอาวุธ ${elementTag(attackElement(p))}</span><span>ตารางธาตุ</span></summary>
+      <p>อาวุธกำหนดธาตุโจมตีปกติและป้องกัน สกิลโจมตีใช้ธาตุของสกิลเอง</p>
+      ${elementChart()}
+      <p>แถวคือผู้โจมตี คอลัมน์คือผู้รับ · ×2 สองเท่า · ½ ครึ่งเดียว · ×0 ไร้ผล · – ปกติ</p>
+    </details><h3>Basic Stats</h3>
       <div class="statGrid">${row('HP','<span id="life"></span>')}${row('SP','<span id="mana"></span>')}${row('Skill Lv. '+p.skillLevel,p.skillExp+' / '+skillXP(p.skillLevel))}${row('XP',p.xp+' / '+XP(p.lv))}
       ${row('ATK',a.atk)}${row('DEF',a.def)}${row('SPD',a.speed+'%')}${row('Skill Points',p.sp)}</div>
       <h3>Stats Info</h3><p>ค่าพื้นฐานรวมเลเวลและสกิล + โบนัสจากอุปกรณ์</p>
@@ -76,6 +94,7 @@ export function tablet({view,client,self,close,navigate}){
         const extra=bonus(p,key)
         return row(label,(total-extra)+' + '+extra+' = '+total)
       }).join('')}`
+    $('elementChart').ontoggle=e=>{chartOpen=e.target.open}
     renderProfile()
   }
   function showTab(i){

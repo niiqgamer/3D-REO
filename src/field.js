@@ -25,7 +25,7 @@ export function candidates(key,db=catalog){
 }
 export function autoSettings(raw={},db=catalog){
   const out={mode:[0,1,2].includes(raw.mode)?raw.mode:2,all:raw.all!==false,counter:raw.counter!==false,
-    idle:raw.idle===true,storage:raw.storage===true,targets:[],recovery:{}}
+    pickup:raw.pickup===true,idle:raw.idle===true,storage:raw.storage===true,targets:[],recovery:{}}
   if(Array.isArray(raw.targets))out.targets=[...new Set(raw.targets.filter(i=>Number.isInteger(i)&&db.monsters[i]))]
   for(const k of ['active','buff','item']){
     const valid=candidates(k,db),row=raw[k]??(k==='active'?[1,5]:[])
