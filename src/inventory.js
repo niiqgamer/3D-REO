@@ -1,6 +1,6 @@
 import {icon as uiIcon} from './icons.js'
 import {slots,statNames,catalog,compatible} from './catalog.js'
-import {gearArt} from './gear-art.js'
+import {gearArt,elementTag} from './gear-art.js'
 
 const $=id=>document.getElementById(id)
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -55,7 +55,7 @@ export function inventory(self,send,tab){
       page.innerHTML=`<button class="return" id="inventoryBack">${uiIcon("back")} กลับไปยังกระเป๋า</button>
       <article class="item-info"><div class="item-figure" ${n?'data-item="'+id+'"':''}>${icon(id)}</div>
       <div><small>${i.slot||(id>=17?'Consumable':'Quest item')} · ${job}</small><h3>${esc(i.name)}</h3>
-      <b>${badge}</b><p>${esc(i.description)}</p><small>${price(id)} Scandium · ${['','Common','Uncommon','Rare','Epic'][rarity(id)]}</small></div></article>
+      <b>${badge}</b> ${elementTag(i.element)}<p>${esc(i.description)}</p><small>${price(id)} Scandium · ${['','Common','Uncommon','Rare','Epic'][rarity(id)]}</small></div></article>
       <p class="description">${esc(info[id]||i.description)}${other!==undefined?' · เมื่อสวมจะแทนที่ '+esc(catalog.items[other].name):''}</p>
       ${confirm?`<div role="alertdialog" aria-label="ยืนยันการทิ้ง" class="discard-box"><b>ทิ้ง ${esc(i.name)} 1 ชิ้นหรือไม่</b>
       <p>ไอเท็มจะถูกลบออกจากตัวละครและกระเป๋า ย้อนกลับไม่ได้</p><div class="row"><button class="sub" id="keep">ยกเลิก</button><button class="main hot" id="discard">ยืนยันทิ้ง</button></div></div>`:

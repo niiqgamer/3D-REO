@@ -1,9 +1,11 @@
 import * as T from 'three'
+import {defaultZoom,cameraScale} from './zoom.js'
 import {landscape} from './scenery.js'
 import {makeAvatar,animate} from './avatar.js'
 import {environment} from './atmosphere.js'
 import {drone,creature,ore,strideMob} from './creatures.js'
 import {light,shadow} from './light.js'
+import {bladeContact} from './catalog.js'
 import {dist,clamp,river,bridges} from './world.js'
 import {rng} from './terrain.js'
 import {impact} from './combat.js'
@@ -18,9 +20,9 @@ const view=()=>{
   camera.lookAt(0,0,0)
   return camera
 }
-function look(cam,x,y,z,yaw,elev){
-  const r=27*Math.cos(elev)
-  cam.position.set(x+r*Math.sin(yaw),y+27*Math.sin(elev),z+r*Math.cos(yaw))
+function look(cam,x,y,z,yaw,elev,distance=27){
+  const r=distance*Math.cos(elev)
+  cam.position.set(x+r*Math.sin(yaw),y+distance*Math.sin(elev),z+r*Math.cos(yaw))
   cam.lookAt(x,y,z)
   cam.updateMatrixWorld()
 }
@@ -73,7 +75,9 @@ export function createView(canvas){
   const particles=effects(world)
   studio.add(studioShade)
   light(studio)
-  const options={weather:true,quality:touch?'low':'high',zoom:1,yaw:0,studio:false,angle:0,pose:'idle',elevation:0}
+  const options={weather:true,quality:touch?'low':'high',zoomPercent:defaultZoom,
+    get zoom(){return cameraScale(this.zoomPercent)},
+    yaw:0,studio:false,angle:0,pose:'idle',elevation:0}
   let time=0,sw=0,sh=0,marker=-20,pulse=-20,preview,portrait,viewID,botX=1.27,botZ=.06,heading=0
   function resize(){
     sw=innerWidth;sh=innerHeight
@@ -115,26 +119,32 @@ export function createView(canvas){
     preview.group.rotation.y=.257
     const size=Math.min(220,Math.floor(Math.min(sw,sh)*renderer.getPixelRatio()))
     renderer.setViewport(0,0,size/renderer.getPixelRatio(),size/renderer.getPixelRatio())
-    fit(studioCam,1,1,2.13)
+    fit(studioCam,1,1,1.73)
     look(studioCam,0,4.641,0,0,.048)
     renderer.render(studio,studioCam)
     dest.getContext('2d').drawImage(canvas,0,canvas.height-size,size,size,0,0,dest.width,dest.height)
     renderer.setViewport(0,0,sw,sh)
     studioShade.visible=true
   }
-  function showStudio(dt,dest){
+  function showStudio(dt,dest,fitting){
     const w=dest.width,h=dest.height
     const scale=Math.min(1,canvas.width/w,canvas.height/h),dpr=renderer.getPixelRatio()
     renderer.setViewport(0,0,w*scale/dpr,h*scale/dpr)
-    fit(studioCam,w,h,Math.max(6.41,3.86*h/w))
-    look(studioCam,0,2.65,0,0,options.elevation||.065)
-    preview.group.rotation.y=options.angle
+    const close=fitting?.close
+    fit(studioCam,w,h,close?2.48:fitting?6.1:Math.max(6.41,3.86*h/w))
+    look(studioCam,0,close?4.41:2.65,0,0,fitting ? .12 : options.elevation||.065)
+    preview.group.rotation.y=fitting?.angle??options.angle
     animate(preview,options.pose,time,dt,(time*.98)%1)
     renderer.render(studio,studioCam)
     const c=dest.getContext('2d')
     c.clearRect(0,0,w,h)
     c.drawImage(canvas,0,canvas.height-h*scale,w*scale,h*scale,0,0,w,h)
     renderer.setViewport(0,0,sw,sh)
+  }
+  function dress(p,dt,avatar,dest,pose){
+    time+=dt
+    updatePortrait(p,avatar)
+    showStudio(dt,dest,pose)
   }
   function draw(s,id,dt,avatar,studioCanvas){
     const p=s.players.find(v=>v.id===id)
@@ -151,13 +161,16 @@ export function createView(canvas){
     }
     const factor=1-Math.exp(-dt*20)
     for(const v of s.players){
-      const lite=options.quality==='low'||id!==v.id
-      const holding=!!v.tablet&&v.pose==='idle'&&!v.dead
-      const style=outfitId(v)+lite+holding
       let a=actors.get(v.id)
+      // A small gap between thresholds prevents rebuilding a nearby player on every step.
+      const distance=dist(p,v)
+      const lod=options.quality==='low'?2:id===v.id?0:distance<(a?.lod===1?10:8)?1:2
+      const holding=!!v.tablet&&v.pose==='idle'&&!v.dead
+      const style=outfitId(v)+':'+lod+':'+holding
       if(!a||a.style!==style){
         a?.dispose()
-        a=makeAvatar({...v,lite,holding})
+        a=makeAvatar({...v,lod,holding})
+        a.lod=lod
         a.style=style;a.tilt=.24
         a.group.scale.setScalar(.515)
         a.group.rotation.y=v.yaw
@@ -167,7 +180,7 @@ export function createView(canvas){
         world.add(a.group)
       }
       const g=a.group
-      g.visible=v.id===id||dist(p,v)<Math.max(18,24/options.zoom)
+      g.visible=v.id===id||distance<Math.max(18,24/options.zoom)
       if(!g.visible)continue
       const delta=v.yaw-g.rotation.y
       g.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*factor
@@ -177,19 +190,28 @@ export function createView(canvas){
       g.position.y= Math.abs(v.z-river(v.x))<2.37&&bridges.some(b=>Math.abs(v.x-b)<1.55)?.11:0
       const resting=camping(a,v,world,dt,heading)
       const action=v.dead?'death':v.hit>0&&v.pose!=='attack'?'hit':resting?(a.fold>.32?'walk':'cast'):holding?'tablet':v.pose
-      animate(a,action,action==='walk'||action==='run'?time*1.3:time,dt,resting?a.fold*2:v.dead?Math.min(1,(3-v.dead)*1.34):v.time?1-v.action/v.time:0)
-      impact(a,action,v.time?1-v.action/v.time:0)
-      a.mesh.material.emissive.setHex(v.hit>0?0x882212:0)
+      let progress=v.time?1-v.action/v.time:0
+      // Smooth the blade between server snapshots, at most one 50 ms tick ahead.
+      if(action==='attack'&&bladeContact[a.mode]&&v.time){
+        if(a.remaining!==v.action){a.remaining=v.action;a.sampleTime=time}
+        progress=Math.min(1,progress+Math.min(.05,time-a.sampleTime)/v.time)
+      }else a.remaining=null
+      animate(a,action,action==='walk'||action==='run'?time*1.3:time,dt,resting?a.fold*2:v.dead?Math.min(1,(3-v.dead)*1.34):progress)
+      impact(a,action,progress)
+      a.mesh.material.color.setRGB(1,v.hit>0?.48:1,v.hit>0?.41:1)
     }
     const hero=actors.get(id).group
     const {x,y,z}=hero.position
     const vh=Math.max(8.68,Math.min(10.58,16.4*sh/sw),sw/sh<.74?11.6:10.18)/options.zoom
     fit(camera,sw,sh,vh)
-    world.fog.far=49+Math.max(0,vh-11)
+    // Keep foreground terrain in front of the near plane at wide zoom.
+    const retreat=Math.max(0,vh-24)
+    world.fog.near=28.7+retreat
+    world.fog.far=49+retreat+Math.max(0,vh-11)
     const range=Math.max(19,Math.hypot(camera.right,camera.top*1.94)+4)
     const turn=options.yaw-heading
     heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*9))
-    look(camera,x,1.127,z,heading,.543)
+    look(camera,x,1.127,z,heading,.543,27+retreat)
     if(!p.area)cull(x,z,heading,camera.right,camera.top)
     lock.visible=false
     key.position.set(x-8,14,z+7)
@@ -217,11 +239,11 @@ export function createView(canvas){
         world.add(mobs[m.id].group)
         mobs[m.id].group.position.set(m.x,0,m.z)
       }
-      const mob=mobs[m.id],{group}=mob
+      const mob=mobs[m.id],{group}=mob,wasVisible=group.visible
       group.visible=!p.area&&(m.hp>0||m.dead>m.respawn-.32)&&dist(p,m)<range
       if(!group.visible)continue
       const distance=dist(group.position,m)
-      group.position.lerp(vector.set(m.x,0,m.z),distance>3?1:factor)
+      group.position.lerp(vector.set(m.x,0,m.z),!wasVisible||distance>3?1:factor)
       strideMob(mob,m,dt,time,distance*factor)
       if(m.hp&&m.id===p.selected){
         lock.visible=true
@@ -240,7 +262,7 @@ export function createView(canvas){
       crystals[n.id].visible=!p.area&&n.time<=0&&dist(p,n)<range
       crystals[n.id].material.emissive.setScalar(.056+.039*Math.sin(time*3+n.id))
     }
-    particles.update(time,p,s.nodes)
+    particles.update(time,p,s.nodes,actors.get(id).bones.chest,vh/sh)
     renderer.render(world,camera)
   }
   function onTent(id,x,y){
@@ -249,5 +271,5 @@ export function createView(canvas){
     ray.setFromCamera({x:2*x/sw-1,y:1-2*y/sh},camera)
     return !!ray.intersectObject(camp.children[0]).length
   }
-  return {onTent,draw,options,resize,place,unproject,markerAt,effect,actors,renderer}
+  return {onTent,draw,dress,options,resize,place,unproject,markerAt,effect,actors,renderer}
 }

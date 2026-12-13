@@ -10,12 +10,79 @@
 <link rel="stylesheet" href="public/tablet.css">
 <link rel="stylesheet" href="public/v3.css">
 <link rel="stylesheet" href="public/field.css">
+<link rel="stylesheet" href="public/wardrobe.css">
+<link rel="stylesheet" href="public/wardrobe.css">
 </head>
 <body>
 <canvas id="game" aria-label="Rara Earth Online"></canvas>
 <div id="load"><img src="public/reo.svg" width="72" alt="">กำลังเตรียมยานสำรวจ…</div>
+<section id="wardrobe" hidden aria-labelledby="dressTitle">
+  <header>
+    <div class="reoBrand"><img src="public/reo.svg" alt=""><b>REO</b><span>Rara Earth Online</span></div>
+    <span id="dressMode" role="status"></span>
+  </header>
+  <div class="fitting">
+    <div class="runway">
+      <div class="stage">
+        <canvas id="model" aria-label="ตัวอย่างตัวละคร 3 มิติ ลากเพื่อหมุน"></canvas>
+      </div>
+      <div class="turntable">
+        <button id="turnLeft" aria-label="หมุนซ้าย" data-icon="rotate"></button>
+        <button id="detail" aria-pressed="false"></button>
+        <button id="turnRight" aria-label="หมุนขวา" data-icon="rotate"></button>
+      </div>
+    </div>
+    <form id="dressForm" novalidate>
+      <div class="dressHeading">
+        <h1 id="dressTitle">แต่งตัวละคร</h1>
+        <button type="button" id="shuffle" data-icon="dice">สุ่ม</button>
+        <button type="button" id="restore" data-icon="rotate" aria-label="คืนค่าเดิม" title="คืนค่าเดิม"></button>
+      </div>
+      <div class="dressRows">
+        <div><label for="dressName">ชื่อผู้เล่น</label><div class="nameBox"><input id="dressName" maxlength="14" autocomplete="off" spellcheck="false"><span id="nameLength"></span></div></div>
+        <div id="dressOptions"></div>
+      </div>
+      <button id="enterGame" type="submit">เข้าเกม <span data-icon="next"></span></button>
+    </form>
+  </div>
+</section>
+<section id="wardrobe" hidden aria-labelledby="dressTitle">
+  <header>
+    <div class="reoBrand"><img src="public/reo.svg" alt=""><b>REO</b><span>Rara Earth Online</span></div>
+    <span id="dressMode" role="status"></span>
+  </header>
+  <div class="fitting">
+    <div class="runway">
+      <div class="stage">
+        <canvas id="model" aria-label="ตัวอย่างตัวละคร 3 มิติ ลากเพื่อหมุน"></canvas>
+      </div>
+      <div class="turntable">
+        <button id="turnLeft" aria-label="หมุนซ้าย" data-icon="rotate"></button>
+        <button id="detail" aria-pressed="false"></button>
+        <button id="turnRight" aria-label="หมุนขวา" data-icon="rotate"></button>
+      </div>
+    </div>
+    <form id="dressForm" novalidate>
+      <div class="dressHeading">
+        <h1 id="dressTitle">แต่งตัวละคร</h1>
+        <button type="button" id="shuffle" data-icon="dice">สุ่ม</button>
+        <button type="button" id="restore" data-icon="rotate" aria-label="คืนค่าเดิม" title="คืนค่าเดิม"></button>
+      </div>
+      <div class="dressRows">
+        <div><label for="dressName">ชื่อผู้เล่น</label><div class="nameBox"><input id="dressName" maxlength="14" autocomplete="off" spellcheck="false"><span id="nameLength"></span></div></div>
+        <div id="dressOptions"></div>
+      </div>
+      <button id="enterGame" type="submit">เข้าเกม <span data-icon="next"></span></button>
+    </form>
+  </div>
+</section>
 <main id="hud" hidden>
   <div id="labels"></div>
+  <output id="zoomBadge" hidden></output>
+  <section id="gather" hidden>
+    <div><strong>กำลังเก็บแร่</strong><span id="gatherTime"></span></div>
+    <progress id="gatherBar" aria-label="ความคืบหน้าการเก็บแร่" max="1" value="0"></progress>
+  </section>
   <aside id="left">
     <button class="profile paper" id="profile" aria-label="ตัวละครและชุดสำรวจ">
       <span class="avatarStack"><span class="portrait"><canvas id="avatar" width="192" height="192"></canvas></span><span id="lv"></span><span id="skillLevel"></span></span>
@@ -45,8 +112,9 @@
     </button>
   </aside>
   <section id="target" class="glass" hidden>
-    <div class="row"><strong id="monsterName"></strong><small id="affinity"></small></div>
+    <div class="row"><strong id="monsterName"></strong><small id="monsterElement" class="elementTag"></small></div>
     <div class="gauge"><i></i><b>HP</b><span id="monsterHP"></span></div>
+    <div class="row"><small id="affinity"></small><small id="matchup"></small></div>
   </section>
   <div id="notices" aria-live="polite"></div>
   <div id="tip" class="glass"></div>
@@ -61,7 +129,7 @@
       </div>
     </div>
     <div id="automation">
-      <button class="paper" id="auto" aria-pressed="false"><b>▶</b>Auto</button>
+      <button class="paper" id="auto" aria-pressed="false" data-icon="auto">Auto</button>
       <button id="autoPrefs" aria-label="Auto Setting" data-icon="settings"></button>
     </div>
     <section id="assign" class="paper" hidden></section>

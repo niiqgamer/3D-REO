@@ -1,3 +1,10 @@
+import {elements} from './elements.js'
+
+export function elementTag(key){
+  const e=elements[key]
+  return e?`<span class="elementTag" style="--element:${e.color}">${e.name}</span>`:''
+}
+
 // Indexed by catalog item ID so item names can change without changing asset paths.
 const itemArt=[
   'orbit-shell',
@@ -19,8 +26,10 @@ const itemArt=[
   'orbit-guard'
 ]
 
+// Center the visible bounds of each sprite within its 512px atlas cell.
+const fieldPositions=['1.25% 2%','49.75% 2%','98.2% 2%','.75% 99.4%','49.25% 98.65%','99.65% 97.7%']
 export function fieldArt(index){
-  return `<span class="fieldIcon gear-art" style="background-position:${index%3*50}% ${index>=3?100:0}%"></span>`
+  return `<span class="fieldIcon gear-art" style="background-position:${fieldPositions[index]}"></span>`
 }
 export function skillArt(id){
   if(id>=3)return fieldArt(id)

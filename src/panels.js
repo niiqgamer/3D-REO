@@ -1,4 +1,5 @@
 import {openApp} from './apps.js'
+import {defaultZoom,snapZoom,zoomStep} from './zoom.js'
 import {chatDock} from './hud.js'
 import {tablet} from './tablet.js'
 import {outfits,skins,hairs} from './avatar.js'
@@ -8,6 +9,7 @@ import {dist,portals} from './world.js'
 import {map} from './map.js'
 import {icon} from './icons.js'
 import {load,store} from './network.js'
+import {validName} from './game.js'
 
 export const $=id=>document.getElementById(id)
 export function panels(view,client,self,notice,sound,audio){
@@ -101,7 +103,7 @@ export function panels(view,client,self,notice,sound,audio){
     $('name').value=p.name
     $('rename').onclick=()=>{
       const name=$('name').value.trim()
-      if(/^[\p{L}\p{M}0-9_]{2,14}$/u.test(name)){
+      if(validName(name)){
         send({cmd:'look',name})
         $('rename').textContent='บันทึกแล้ว'
       }else{
@@ -168,9 +170,14 @@ export function panels(view,client,self,notice,sound,audio){
     $('quality').onchange=e=>{o.quality=e.target.value;view.resize();store('quality',o.quality)}
     $('leftTurn').onclick=()=>o.yaw-=Math.PI/4
     $('rightTurn').onclick=()=>o.yaw+=Math.PI/4
-    $('reset').onclick=()=>{o.zoom=1;o.yaw=0}
-    $('minus').onclick=()=>o.zoom=Math.max(.44,o.zoom-.125)
-    $('plus').onclick=()=>o.zoom=Math.min(1.75,o.zoom+.125)
+    function setZoom(percent){
+      o.zoomPercent=snapZoom(percent)
+      $('zoom').textContent=o.zoomPercent+'%'
+    }
+    setZoom(o.zoomPercent)
+    $('reset').onclick=()=>{setZoom(defaultZoom);o.yaw=0}
+    $('minus').onclick=()=>setZoom(o.zoomPercent-zoomStep)
+    $('plus').onclick=()=>setZoom(o.zoomPercent+zoomStep)
   }
   const handlers={bag,skills,profile:custom,quest,settings,radar:openMap}
   for(const [id,fn] of Object.entries(handlers))$(id).onclick=fn
@@ -182,7 +189,6 @@ export function panels(view,client,self,notice,sound,audio){
     if(current==='tablet')device.update()
     if(current==='mapPanel')map($('largeMap'),client.state,p,0,true)
     if(current==='prefs'){
-      $('zoom').textContent=Math.round(o.zoom*100)+'%'
       $('online').textContent=client.mode==='online'?client.state.players.length+' คนออนไลน์':'โหมดเล่นคนเดียว'
     }
   }

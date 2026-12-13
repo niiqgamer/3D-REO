@@ -51,6 +51,10 @@ test('gear ownership, stat changes, Elite loot, repeatable quest cost and one-ti
   g.input(p,{cmd:'attack',id:m.id})
   for(let i=0;i<200&&m.hp;i++)g.step(.05)
   assert.equal(m.hp,0)
+  assert.equal(p.cores,0)
+  const drop=g.snapshot().ground.find(d=>d.items.some(row=>row.item===13))
+  g.input(p,{cmd:'pickup',id:drop.id})
+  for(let i=0;i<120&&!p.cores;i++)g.step(.05)
   assert.ok(p.cores>=1)
   const received=p.cores
   g.input(p,{cmd:'claim',id:2})

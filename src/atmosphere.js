@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {softSpot} from './light.js'
+import {softSpot,moteDiameter} from './light.js'
 import {rng} from './terrain.js'
 import {houses,portals} from './world.js'
 
@@ -171,7 +171,7 @@ export function environment(world,key){
     world.add(obj)
     return {obj,pos,n}
   }
-  const motes=cloud(280,0xffe697,10),snow=cloud(520,0xeefaff,7),wind=cloud(48,0xbdf9ff,1,true),rain=cloud(450,0x9ddfff,1,true)
+  const motes=cloud(280,0xffe697,moteDiameter),snow=cloud(520,0xeefaff,7),wind=cloud(48,0xbdf9ff,1,true),rain=cloud(450,0x9ddfff,1,true)
   const dayFog=new T.Color(0x8380a9),nightFog=new T.Color(0x42497f)
   const day=new T.Color(0xffdfc9),moon=new T.Color(0x8ca7ff)
   let shade

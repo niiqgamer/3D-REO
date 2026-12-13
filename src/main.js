@@ -1,14 +1,19 @@
 import {createView} from './render.js'
+import {defaultZoom,snapZoom,zoomStep} from './zoom.js'
 import {applyIcons,icon} from './icons.js'
 import {connect,load} from './network.js'
 import {dist,safe,LAB,portals} from './world.js'
 import {pointers} from './pointers.js'
-import {catalog,jobs} from './catalog.js'
+import {catalog,jobs,attackElement} from './catalog.js'
+import {elements,elementScale} from './elements.js'
 import {maxHP,XP} from './game.js'
 import {map} from './map.js'
+import {gearArt} from './gear-art.js'
+import {dropSeconds,privateSeconds} from './ground.js'
 import {shortcuts} from './hud.js'
 import {maxSP,skillXP,favored} from './field.js'
 import {panels,$} from './panels.js'
+import {wardrobe} from './wardrobe.js'
 
 applyIcons()
 let view
@@ -48,6 +53,7 @@ addEventListener('pointerdown',e=>{
   if(e.target.closest('button'))sound(480,760,.096,.036)
 })
 const client=connect(event)
+let dressing
 const send=client.send
 const self=()=>client.state?.players.find(p=>p.id===client.id)
 const menu=panels(view,client,self,notice,sound,soundPrefs)
@@ -82,7 +88,8 @@ function event(e){
   if(['xp','skillxp','level','loot','info'].includes(e.kind))menu.line(e)
   if(e.kind==='skillxp')return
   view.effect(e)
-  if(['xp','damage','hurt','heal'].includes(e.kind)){
+  if(e.kind==='defeat')return
+  if(['xp','damage','hurt','heal','immune'].includes(e.kind)){
     const key=Symbol()
     const node=label(key,'gain '+e.kind,e.text,e.x,e.kind==='damage'?1.82:e.kind==='xp'?3.63:3,e.z)
     setTimeout(()=>{labels.delete(key);node.remove()},950)
@@ -100,7 +107,17 @@ function event(e){
   }
 }
 function chooseAction(p){
+  if(p.dead||p.mining!=null)return null
   if(p.sit)return {cmd:'tentApp',text:'แต่งเต็นท์'}
+  if(!p.area){
+    let pile,range=2.1
+    for(const d of client.state.ground??[]){
+      if(d.owner!=null&&d.owner!==p.id)continue
+      const distance=dist(p,d)
+      if(distance<range){pile=d;range=distance}
+    }
+    if(pile)return {cmd:'pickup',id:pile.id,text:'เก็บของ'}
+  }
   const gate=portals[p.area]
   if(dist(p,gate)<5)return {cmd:'go',x:gate.x,z:gate.z,text:'ไป '+catalog.maps[1-p.area].name}
   const n=client.state.nodes.find(n=>!n.time&&dist(n,p)<2.07)
@@ -133,6 +150,15 @@ function pickAt(x,y){
   return pick
 }
 const contacts=new Map()
+let zoomTimer
+function showZoom(percent){
+  o.zoomPercent=snapZoom(percent)
+  const badge=$('zoomBadge')
+  badge.textContent='ซูม '+o.zoomPercent+'%'
+  badge.hidden=false
+  clearTimeout(zoomTimer)
+  zoomTimer=setTimeout(()=>badge.hidden=true,1200)
+}
 let pinch
 const span=()=>{const [a,b]=contacts.values();return Math.hypot(a.x-b.x,a.y-b.y)}
 gameCanvas.oncontextmenu=e=>e.preventDefault()
@@ -141,7 +167,7 @@ gameCanvas.onpointerdown=e=>{
     contacts.set(e.pointerId,{x:e.clientX,y:e.clientY})
     if(contacts.size>=2){
       mouse=null
-      pinch={size:Math.max(span(),8),zoom:o.zoom}
+      pinch={size:Math.max(span(),8),zoom:o.zoomPercent}
       return
     }
   }
@@ -158,7 +184,10 @@ gameCanvas.onpointerdown=e=>{
 }
 gameCanvas.onpointermove=e=>{
   if(contacts.has(e.pointerId))contacts.set(e.pointerId,{x:e.clientX,y:e.clientY})
-  if(pinch&&contacts.size>=2)o.zoom=Math.max(.44,Math.min(1.75,pinch.zoom*span()/pinch.size))
+  if(pinch&&contacts.size>=2){
+    const percent=pinch.zoom*span()/pinch.size
+    if(Math.abs(percent-o.zoomPercent)>=zoomStep/2+2)showZoom(percent)
+  }
   if(orbit){
     if(Math.hypot(e.clientX-orbit.x,e.clientY-orbit.y)>5)orbit.moved=true
     if(orbit.moved)o.yaw=orbit.yaw-(e.clientX-orbit.x)*.008
@@ -179,7 +208,7 @@ gameCanvas.onpointerup=e=>{
     if(orbit&&!orbit.moved&&e.button===2){
       if(self()?.sit&&view.onTent(client.id,x,y)){lastRight=null;menu.app(true)}
       else if(lastRight&&e.timeStamp-lastRight.at<420&&Math.hypot(x-lastRight.x,y-lastRight.y)<12){
-        o.yaw=0;o.zoom=1;lastRight=null
+        o.yaw=0;showZoom(defaultZoom);lastRight=null
       }else lastRight={x,y,at:e.timeStamp}
     }else lastRight=null
     orbit=null;mouse=null;return
@@ -206,7 +235,9 @@ function clickWorld(x,y){
     view.markerAt(point)
   }
 }
-$('game').onwheel=e=>{o.zoom=Math.max(.44,Math.min(1.75,o.zoom-Math.sign(e.deltaY)*Math.min(.11,Math.abs(e.deltaY)*.002)))}
+gameCanvas.onwheel=e=>{
+  if(e.deltaY)showZoom(o.zoomPercent-Math.sign(e.deltaY)*zoomStep)
+}
 const down=new Set(),moveKeys=['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight']
 const pad=$('pad')
 let stick=null,previous='',lastInput=0
@@ -300,6 +331,11 @@ function hud(p){
   if(m?.hp){
     const spec=catalog.monsters[m.type]
     text('monsterName',(m.elite?'★ ':'')+spec.name+' • Lv. '+m.level)
+    const element=elements[m.element]??elements.neutral,factor=elementScale(attackElement(p),m.element)
+    text('monsterElement',element.name)
+    $('monsterElement').style.setProperty('--element',element.color)
+    text('matchup','ตีปกติ '+factor*100+'%')
+    $('matchup').dataset.factor=factor
     text('monsterHP',m.hp+' / '+m.max)
     text('affinity',(spec.nocturnal?'☾':'☀')+(favored(spec,sky)?' ATK +10%':' ATK −10%'))
     $('target').querySelector('i').style.width=m.hp/m.max*100+'%'
@@ -333,8 +369,58 @@ function hud(p){
   $('north').style.transform='translate('+Math.sin(o.yaw)*mapRadius+'px,'+(1-Math.cos(o.yaw))*mapRadius+'px)'
   menu.update()
 }
+function showPile(d,p,placed){
+  const key='drop'+d.id
+  const node=label(key,'pile','',d.x,.05,d.z)
+  let button=node.firstElementChild
+  if(!button){
+    button=document.createElement('button')
+    button.innerHTML='<small></small><span>'+d.items.map(({item,count})=>
+      '<i>'+gearArt(item)+(count>1?'<b>×'+count+'</b>':'')+'</i>').join('')+'</span>'
+    button.title=d.items.map(({item,count})=>catalog.items[item].name+' × '+count).join(' • ')
+    button.onclick=()=>{
+      if(button.dataset.state==='locked')notice('สงวนสิทธิ์ให้ผู้ทำดาเมจสูงสุด • '+button.firstChild.textContent)
+      else send({cmd:'pickup',id:d.id})
+    }
+    node.appendChild(button)
+  }
+  // Move just the clickable marker when the hero or another pile obscures it.
+  const pt=view.place(d.x,d.z,.05)
+  const row=placed.filter(box=>pt.y>=box.top&&pt.y<=box.bottom)
+  const free=x=>row.every(box=>Math.abs(x-box.x)>=box.gap)
+  let x=pt.x
+  if(!free(x)){
+    const sides=row.flatMap(box=>[box.x-box.gap-1,box.x+box.gap+1])
+    x=sides.filter(v=>v>=42&&v<=innerWidth-42&&free(v))
+      .sort((a,b)=>Math.abs(a-pt.x)-Math.abs(b-pt.x))[0]??x
+  }
+  placed.push({x,top:pt.y-58,bottom:pt.y+58,gap:82})
+  node.style.translate=Math.round(x-pt.x)+'px'
+  const state=d.owner==null?'public':d.owner===p.id?'mine':'locked'
+  if(button.dataset.state!==state||button.dataset.seconds!==String(d.seconds)){
+    button.dataset.state=state
+    button.dataset.seconds=d.seconds
+    const seconds=state==='public'?d.seconds:d.seconds-dropSeconds+privateSeconds
+    const status=state==='locked'?'รอ':state==='mine'?'ของเรา':'ทุกคน'
+    button.firstChild.textContent=status+' · '+seconds+' วิ'
+    button.setAttribute('aria-label',button.title+' • '+status+' '+seconds+' วินาที')
+  }
+  return key
+}
 function updateLabels(p){
   const seen=new Set()
+  $('gather').hidden=p.mining==null
+  if(p.mining!=null){
+    const node=client.state.nodes[p.mining]
+    $('gatherBar').value=1-p.action/node.duration
+    text('gatherTime',(Math.ceil(p.action*10)/10).toFixed(1)+' วิ')
+  }
+  if(!p.area&&client.state.ground?.length){
+    const {x,y,z}=view.actors.get(p.id).group.position
+    const feet=view.place(x,z,y),top=view.place(x,z,y+2.65).y
+    const placed=[{x:feet.x,top,bottom:feet.y+52,gap:Math.min(79,38+(feet.y-top)*.2)}]
+    for(const d of client.state.ground)if(dist(p,d)<16)seen.add(showPile(d,p,placed))
+  }
   const gate=portals[p.area]
   if(dist(p,gate)<12&&dist(p,gate)>5){
     label('gate','portal','✦ '+catalog.maps[1-p.area].name,gate.x,3.23,gate.z)
@@ -350,7 +436,10 @@ function updateLabels(p){
   for(const m of client.state.enemies){
     if(!m.hp||dist(p,m)>(m.elite?8:5.4))continue
     const node=label('e'+m.id,m.elite?'enemy elite':'enemy',(m.elite?'★ Elite ':'')+catalog.monsters[m.type].name+'  Lv. '+m.level,m.x,2.07+m.elite*.69,m.z)
-    if(!node.firstElementChild)node.appendChild(document.createElement('i'))
+    if(!node.firstElementChild){
+      node.appendChild(document.createElement('i'))
+      node.style.setProperty('--element',(elements[m.element]??elements.neutral).color)
+    }
     node.style.setProperty('--pc',m.hp/m.max*100+'%')
     seen.add('e'+m.id)
   }
@@ -364,11 +453,19 @@ function updateLabels(p){
 }
 let prev=performance.now(),uiTime=0
 function frame(now){
-  const dt=Math.min(.16,(now-prev)/1000)
+  const dt=Math.max(0,Math.min(.16,(now-prev)/1000))
   prev=now
   client.tick(dt)
   const p=self()
+  if(!started&&!p&&client.preview){
+    dressing??=wardrobe(view,client)
+    dressing(dt)
+  }
   if(p){
+    if(dressing){
+      $('wardrobe').remove()
+      dressing=null
+    }
     move()
     view.draw(client.state,client.id,dt,$('avatar'),$('studio'))
     if(now-uiTime>=62||!started){

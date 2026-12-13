@@ -74,6 +74,23 @@ export function allowed(x,z){
   for(const [a,b,r] of cells.get(cell(x,z))??empty)if((a-x)**2+(b-z)**2<r*r)return false
   return true
 }
+// Each roll starts at the catalog anchor, never at the previous random home.
+export function spawnPoint(anchor,zone,enemies,nodes,previous){
+  const [x,z]=anchor
+  const start=Math.floor(Math.random()*121)
+  for(let i=0;i<121;i++){
+    // 37 is coprime with 11², so even a constant random source visits every cell.
+    const cell=(start+37*i)%121
+    const p={x:x+cell%11-5,z:z+Math.floor(cell/11)-5}
+    if(previous&&p.x===previous.homeX&&p.z===previous.homeZ)continue
+    if(safe(p)||zoneId(p)!==zone||Math.abs(p.z-river(p.x))<1.9||dist(p,portals[0])<2.2)continue
+    if(!allowed(p.x,p.z)||!allowed(p.x+.35,p.z)||!allowed(p.x-.35,p.z)||
+       !allowed(p.x,p.z+.35)||!allowed(p.x,p.z-.35))continue
+    if(enemies.some(m=>m.hp&&dist(m,p)<1.65)||nodes.some(n=>dist(n,p)<1.1))continue
+    return p
+  }
+  return {x,z}
+}
 export function advance(p,x,z){
   if(allowed(p.x+x,p.z+z)){p.x+=x;p.z+=z}
   else if(allowed(p.x+x,p.z))p.x+=x

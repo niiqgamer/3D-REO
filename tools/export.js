@@ -2,13 +2,22 @@ import * as T from 'three'
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {makeAvatar,animate} from '../src/avatar.js'
+import {finishes,roughness} from '../src/tailor.js'
 
+export const master='REO_MasterExplorer_Base_V01'
 const durations={idle:2.46,walk:2*Math.PI/7.6,run:2*Math.PI/11.3,sit:2.46,attack:.495,cast:.62,hit:.31,death:.92}
-function bake(pose,duration,actor){
+
+function bake(pose,duration,actor,metres){
   const bones=actor.mesh.skeleton.bones
   const samples=Math.ceil(duration*30)
   const looping=['idle','walk','run','sit'].includes(pose)
-  const times=[],rot=bones.map(()=>[]),hip=[],head=[]
+  const times=[],tracks=[]
+  for(const b of bones){
+    tracks.push([b,'quaternion',[]])
+    if(b===actor.bones.hip||b===actor.bones.head)tracks.push([b,'position',[]])
+    if(b.name.startsWith('Gaze_'))tracks.push([b,'scale',[]])
+  }
+  animate(actor,'a')
   for(let i=0;i<=samples;i++){
     const u=i/samples,t=u*duration
     times.push(t)
@@ -17,72 +26,117 @@ function bake(pose,duration,actor){
       const strength=pose==='hit'?Math.sin(Math.PI*Math.sqrt(u)):Math.min(1,u*8,(1-u)*8)
       if(strength<1)animate(actor,'idle',t,-Math.log(Math.max(.0000001,strength))/17)
     }
-    // Blend non-periodic head and chest motion back to the first frame.
     const fade=looping?T.MathUtils.smoothstep(u,.72,1):0
-    bones.forEach((b,j)=>{
-      const q=b.quaternion.clone()
-      if(fade)q.slerp(new T.Quaternion().fromArray(rot[j]),fade)
-      q.toArray(rot[j],rot[j].length)
-    })
-    for(const [values,bone] of [[hip,actor.bones.hip],[head,actor.bones.head]]){
-      const v=bone.position.clone()
-      if(fade)v.lerp(new T.Vector3().fromArray(values),fade)
+    for(const [bone,prop,values] of tracks){
+      const v=bone[prop].clone()
+      if(prop==='position')v.multiplyScalar(metres)
+      if(prop==='scale'&&pose==='idle')v.y=1-.95*Math.exp(-(((u-.62)/.022)**2))
+      if(fade){
+        const first=v.clone().fromArray(values)
+        if(v.isQuaternion)v.slerp(first,fade)
+        else v.lerp(first,fade)
+      }
       v.toArray(values,values.length)
     }
   }
-  const keys=bones.map((b,i)=>new T.QuaternionKeyframeTrack(b.name+'.quaternion',times,rot[i]))
-  keys.push(new T.VectorKeyframeTrack('hip.position',times,hip),new T.VectorKeyframeTrack('head.position',times,head))
+  const keys=tracks.map(([b,prop,values])=>{
+    const Track=prop==='quaternion'?T.QuaternionKeyframeTrack:T.VectorKeyframeTrack
+    return new Track(b.name+'.'+prop,times,values)
+  })
   return new T.AnimationClip(pose,duration,keys).optimize()
 }
 
-async function exportModel(lite){
-  const actor=makeAvatar({lite})
-  const {mesh,group}=actor
-  mesh.name='Beginner'
-  group.name='REO-3D-V3'
-  const animations=Object.entries(durations).map(([pose,d])=>bake(pose,d,actor))
-  mesh.skeleton.pose()
-  actor.expression('smile')
-  group.updateMatrixWorld(true)
-  const normal=mesh.geometry.getAttribute('normal')
-  const v=new T.Vector3()
-  for(let i=0;i<normal.count;i++){
-    v.fromBufferAttribute(normal,i).normalize()
-    if(!v.lengthSq())v.set(0,1,0)
-    normal.setXYZ(i,v.x,v.y,v.z)
+// Reverse the field batching, without copying the rest of the character's
+// attributes into every accessory. The runtime finish lookup becomes PBR.
+function extract(source,ranges,metres){
+  const g=new T.BufferGeometry(),vertices=new Map(),index=[]
+  for(const {start,count,finish} of ranges.slice().sort((a,b)=>a.finish-b.finish)){
+    const last=g.groups.at(-1)
+    if(last?.materialIndex===finish)last.count+=count
+    else g.addGroup(index.length,count,finish)
+    for(let i=start;i<start+count;i++){
+      const ref=source.index.getX(i)
+      if(!vertices.has(ref))vertices.set(ref,vertices.size)
+      index.push(vertices.get(ref))
+    }
   }
-  const bytes=await new GLTFExporter().parseAsync(group,{binary:true,animations,trs:true})
+  for(const name of ['position','normal','color','skinIndex','skinWeight']){
+    const a=source.attributes[name]
+    const dst=new T.BufferAttribute(new a.array.constructor(vertices.size*a.itemSize),a.itemSize)
+    for(const [ref,i] of vertices)dst.copyAt(i,a,ref)
+    g.setAttribute(name,dst)
+  }
+  g.setIndex(index)
+  g.scale(metres,metres,metres)
+  g.normalizeNormals()
+  return g
+}
+
+function metresPerUnit(){
+  const master=makeAvatar()
+  const g=master.mesh.geometry
+  g.computeBoundingBox()
+  const scale=1.6/g.boundingBox.max.y
+  master.dispose()
+  return scale
+}
+const metres=metresPerUnit()
+
+export async function exportModel(lod){
+  const actor=makeAvatar({lod})
+  const {mesh,bones}=actor,geometry=mesh.geometry
+  const animations=Object.entries(durations).map(([pose,d])=>bake(pose,d,actor,metres))
+  animate(actor,'a')
+  const materials=finishes.map((name,i)=>new T.MeshStandardMaterial({name,
+    vertexColors:true,roughness:roughness[i],emissive:i===4?new T.Color(32/255,82/255,87/255):0}))
+  const group=new T.Group()
+  group.name='REO_MasterExplorer'
+  group.add(bones.root)
+  bones.root.traverse(b=>b.position.multiplyScalar(metres))
+  group.updateMatrixWorld(true)
+  const rig=new T.Skeleton(mesh.skeleton.bones)
+  const modules=geometry.userData.modules
+  for(const [name,ranges] of Object.entries(modules)){
+    const part=new T.SkinnedMesh(extract(geometry,ranges,metres),materials)
+    part.name=name
+    part.bind(rig,new T.Matrix4())
+    group.add(part)
+  }
+  // All modules use the same joints and identity bind matrix. Emit a single
+  // skin so importers see one armature even with many detachable meshes.
+  const exporter=new GLTFExporter().register(writer=>({
+    beforeParse(){
+      const skin=writer.processSkin.bind(writer)
+      writer.processSkin=object=>{
+        if(!writer.json.skins)return skin(object)
+        writer.json.nodes[writer.nodeMap.get(object)].skin=0
+        return 0
+      }
+    }
+  }))
+  const bytes=await exporter.parseAsync(group,{binary:true,animations,trs:true})
   const result=await new GLTFLoader().parseAsync(bytes,'')
-  let model
-  result.scene.traverse(b=>{if(b.isSkinnedMesh)model=b})
-  if(!model||model.skeleton.bones.length!==mesh.skeleton.bones.length||
-      model.geometry.index.count!==actor.triangles*3||result.animations.length!==8||!model.material.map)throw Error('Incomplete GLB')
+  let triangles=0,parts=0
+  result.scene.traverse(o=>{
+    if(!o.isSkinnedMesh)return
+    if(o.skeleton.bones.length!==rig.bones.length)throw Error('Incomplete armature')
+    triangles+=o.geometry.index.count/3
+    parts++
+  })
+  if(parts<Object.keys(modules).length||triangles!==actor.triangles||
+    result.animations.length!==animations.length)throw Error('Incomplete GLB')
   const mixer=new T.AnimationMixer(result.scene)
   for(const clip of result.animations){
     const action=mixer.clipAction(clip).play()
     mixer.update(clip.duration*.45)
     result.scene.updateMatrixWorld(true)
-    model.skeleton.update()
-    if(!model.skeleton.boneMatrices.every(Number.isFinite))throw Error('Invalid pose')
+    result.scene.traverse(o=>{
+      if(!o.isSkinnedMesh)return
+      o.skeleton.update()
+      if(!o.skeleton.boneMatrices.every(Number.isFinite))throw Error('Invalid pose')
+    })
     action.stop()
   }
-  const name=lite?'REO-3D-V3-mobile.glb':'REO-3D-V3.glb'
-  const info=[name,bytes.byteLength+' bytes',actor.triangles+' triangles',model.skeleton.bones.length+' bones',result.animations.map(c=>c.name).join(', ')].join(' | ')
-  console.log(info)
-  const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}))
-  a.download=name
-  a.click()
   actor.dispose()
-  return info
-}
-for(const lite of [false,true]){
-  const b=document.createElement('button')
-  b.textContent=lite?'Mobile GLB':'Full GLB'
-  b.onclick=async()=>{
-    b.disabled=true
-    try{document.querySelector('pre').textContent+=await exportModel(lite)+'\n'}
-    finally{b.disabled=false}
-  }
-  document.body.appendChild(b)
+  return {bytes,name:master+'_LOD'+lod+'.glb',triangles,modules:Object.keys(modules).length,bones:rig.bones.length}
 }

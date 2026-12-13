@@ -69,7 +69,6 @@ export function shortcuts(self,send,openAuto){
   $('auto').onclick=()=>send({cmd:'auto',on:!self().running})
   function update(p){
     $('auto').setAttribute('aria-pressed',p.running)
-    $('auto').firstElementChild.textContent=p.running?'Ⅱ':'▶'
     for(const b of buttons.values()){
       const id=slots[b.dataset.key]
       if(id==null)continue

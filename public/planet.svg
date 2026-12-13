@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">
+  <defs>
+    <linearGradient id="sphere" x1="1" y1="0" x2=".23" y2="1">
+      <stop stop-color="#fff1b8"/><stop offset=".31" stop-color="#ffb69d"/><stop offset=".65" stop-color="#da8ab5"/><stop offset="1" stop-color="#9778c3"/>
+    </linearGradient>
+    <linearGradient id="ring">
+      <stop stop-color="#eeb0eb"/><stop offset=".68" stop-color="#ffdfa2"/><stop offset="1" stop-color="#fffddd"/>
+    </linearGradient>
+    <clipPath id="disc"><circle r="74"/></clipPath>
+  </defs>
+  <g transform="translate(150 100) rotate(-22)">
+    <ellipse rx="146" ry="21" fill="none" stroke="url(#ring)" stroke-width="3"/>
+    <ellipse rx="132" ry="20" fill="none" stroke="url(#ring)" stroke-width="13"/>
+    <circle r="74" fill="url(#sphere)"/>
+    <g clip-path="url(#disc)">
+      <path fill="#fff7d3" opacity=".23" d="M-77-53q65 13 166-6v15Q30-32-77-53Zm0 20q80 10 160-2v9q-65 18-160 5Zm0 18q63 6 97-2l-97 7Z"/>
+      <path fill="#775999" opacity=".32" d="M-79 32q84 10 158-6v13Q0 51-79 32Z"/>
+      <path d="M-17-74Q72-79 75 10" stroke="#fffad3" stroke-width="6" fill="none"/>
+    </g>
+    <path fill="none" stroke="url(#ring)" stroke-width="13" d="M-132 0a132 20 0 0 0 264 0"/>
+    <path fill="none" stroke="url(#ring)" stroke-width="3" d="M-146 0a146 21 0 0 0 292 0"/>
+    <circle cx="107" cy="-48" r="11" fill="url(#sphere)"/>
+    <circle cx="-104" cy="48" r="6" fill="#ffeabd"/>
+  </g>
+</svg>

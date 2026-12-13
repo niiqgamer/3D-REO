@@ -67,7 +67,7 @@ test('movement speed, collision, idle, recovery and death',()=>{
 })
 test('shared PvE, contribution XP, cooldown, mob respawn',()=>{
   const g=createGame(),a=g.add(1),b=g.add(2),m=g.enemies[0]
-  for(const p of [a,b]){p.x=m.x;p.z=m.z+1}
+  for(const p of [a,b]){p.x=m.x;p.z=m.z}
   g.input(a,{cmd:'attack',id:0})
   const remaining=m.hp
   g.input(a,{cmd:'attack',id:0})

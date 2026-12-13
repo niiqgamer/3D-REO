@@ -30,12 +30,13 @@ test('two clients see movement, loot, chat, disconnect and restored progress',as
   })
   const [line]=await once(server.stdout,'data')
   const url=line.toString().trim().split(' ').pop()
-  async function connect(token){
+  async function connect(token,fit){
     const ws=new WebSocket(url.replace('http','ws')+'/world')
     clients.push(ws)
     const memo={ws,players:new Map(),nodes:new Map(),events:[],send:data=>ws.send(JSON.stringify(data))}
     ws.on('message',raw=>{
       const state=JSON.parse(raw)
+      if(state.preview){memo.preview=state.preview;return}
       if(state.id)return Object.assign(memo,state)
       if(state.online)for(const id of memo.players.keys())if(!state.online.includes(id))memo.players.delete(id)
       for(const p of state.players)memo.players.set(p.id,p)
@@ -43,7 +44,12 @@ test('two clients see movement, loot, chat, disconnect and restored progress',as
       memo.events.push(...state.events)
     })
     await once(ws,'open')
-    memo.send({cmd:'join',token})
+    if(fit){
+      memo.send({cmd:'fitting',token})
+      await waitFor(()=>memo.preview)
+      const look=await fit(memo)
+      memo.send({cmd:'join',look})
+    }else memo.send({cmd:'join',token})
     await waitFor(()=>memo.players.has(memo.id))
     return memo
   }
@@ -51,6 +57,9 @@ test('two clients see movement, loot, chat, disconnect and restored progress',as
   await waitFor(()=>a.players.has(b.id))
   assert.notEqual(a.token,b.token)
   assert.equal(a.catalog.monsters.length,24)
+  assert.equal(a.catalog.monsters[0].element,'earth')
+  assert.equal(a.catalog.items[15].element,'water')
+  assert.equal(a.catalog.skills[5].element,'fire')
   a.send({cmd:'tablet',open:true})
   a.send({cmd:'gear',id:2,equip:true})
   await waitFor(()=>b.players.get(a.id)?.tablet&&b.players.get(a.id).gear.includes(2))
@@ -58,6 +67,9 @@ test('two clients see movement, loot, chat, disconnect and restored progress',as
   a.send({cmd:'look',name:'RARA',suit:2})
   a.send({cmd:'say',text:'ดูแร่ที่สะพาน'})
   a.send({cmd:'collect',id:0})
+  await waitFor(()=>b.players.get(a.id)?.mining===0)
+  assert.equal(b.players.get(a.id).stone,0)
+  assert.equal(b.nodes.get(0).duration,2)
   await waitFor(()=>b.players.get(a.id)?.stone===1)
   assert.equal(b.players.get(a.id).name,'RARA')
   assert.ok(b.players.get(a.id).z<-7)
@@ -72,6 +84,7 @@ test('two clients see movement, loot, chat, disconnect and restored progress',as
   const operator=(...args)=>execFileSync(process.execPath,['tools/db.mjs',...args],{env:{...process.env,REO_DATA:db},windowsHide:true})
   operator('group','RARA','party','Rangers')
   const back=await connect(a.token),p=back.players.get(back.id)
+  assert.equal(back.id,a.id)
   assert.equal(p.xp,12)
   assert.equal(p.stone,1)
   assert.equal(p.suit,2)
@@ -86,4 +99,25 @@ test('two clients see movement, loot, chat, disconnect and restored progress',as
   operator('announce','gm','all tabs')
   await waitFor(()=>[back,b].every(c=>c.events.some(e=>e.channel==='gm'&&e.text==='all tabs')))
   assert.ok(!b.events.some(e=>['too soon','group only'].includes(e.text)))
+  back.ws.close()
+  await waitFor(()=>!b.players.has(a.id))
+  const dressed=await connect(a.token,async room=>{
+    assert.equal(room.preview.name,'RARA')
+    assert.equal(room.preview.suit,2)
+    assert.ok(room.preview.gear.includes(2))
+    assert.equal(room.preview.party,undefined)
+    room.send({cmd:'look',name:'DRAFT'})
+    await delay(160)
+    assert.equal(room.players.size,0)
+    assert.equal(b.players.size,1)
+    return {cmd:'job',id:1,name:'ลูน่า',suit:3,haircut:8,hairId:1,faceId:5,skin:2,xp:999,gear:[]}
+  })
+  await waitFor(()=>b.players.has(dressed.id))
+  assert.equal(dressed.id,a.id)
+  const actual=b.players.get(dressed.id)
+  assert.equal(actual.name,'ลูน่า')
+  assert.deepEqual([actual.suit,actual.haircut,actual.hairId,actual.faceId,actual.skin],[3,8,1,5,2])
+  assert.equal(actual.job,0)
+  assert.equal(actual.xp,12)
+  assert.deepEqual(actual.gear,p.gear)
 })

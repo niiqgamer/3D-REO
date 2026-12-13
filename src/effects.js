@@ -1,17 +1,20 @@
 import * as T from 'three'
 import {river,bridges} from './world.js'
 import {rng} from './terrain.js'
+import {starTrails} from './star-trails.js'
 
-// One shared pool for water reflections, mineral motes and impact sparks.
+const capacity=208
 export function effects(scene){
-  const pool=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({toneMapped:false}),208)
+  const pool=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({toneMapped:false}),capacity)
   pool.instanceMatrix.setUsage(T.DynamicDrawUsage)
   pool.frustumCulled=false
   scene.add(pool)
+  const stars=starTrails(scene)
   const spark=new T.Object3D(),tint=new T.Color(),rand=rng(376)
   const reflections=Array.from({length:121},()=>({x:-37+rand()*74,t:rand()*7,z:(rand()-.5)*2.13}))
   const bursts=[]
   function emit(e,time){
+    if(e.kind==='defeat')return stars.emit(e,time)
     const color={level:0xffdc61,heal:0x87ffb4,pulse:0x86f5ff,damage:0xffcb6b,hurt:0xff8164,loot:0x93ecff}[e.kind]
     if(!color)return
     bursts.push({...e,color,time})
@@ -19,7 +22,7 @@ export function effects(scene){
   }
   let n=0
   function chip(x,y,z,w,h,d,roll,color){
-    if(n>=208)return
+    if(n>=capacity)return
     spark.position.set(x,y,z)
     spark.scale.set(w,h,d)
     spark.rotation.set(0,0,roll)
@@ -27,8 +30,9 @@ export function effects(scene){
     pool.setMatrixAt(n,spark.matrix)
     pool.setColorAt(n++,tint.setHex(color))
   }
-  function update(t,p,nodes){
+  function update(t,p,nodes,chest,pixelScale){
     n=0
+    stars.update(t,chest,p.area,pixelScale)
     for(const a of reflections){
       const x=(a.x+37+t*.257)%74-37,z=river(x)+a.z
       if(bridges.some(b=>Math.abs(x-b)<1.63)||Math.abs(p.x-x)>15||Math.abs(p.z-z)>14)continue

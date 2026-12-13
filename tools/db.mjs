@@ -1,11 +1,12 @@
 import {DatabaseSync} from 'node:sqlite'
 import {join} from 'node:path'
 import {openWorld} from '../database.mjs'
+import {elements} from '../src/elements.js'
 
 // Local operator tool. Only expose gameplay definitions and selected balance fields.
 const tables={
-  maps:[],drops:['chance'],zones:['level'],items:['value','cooldown'],skills:['cost','base','growth','scaling','cooldown','max_rank'],
-  quests:['goal','xp'],monsters:['nocturnal','level','hp','attack','xp','respawn'],spawns:[],deposits:[]
+  maps:[],drops:['chance'],zones:['level'],items:['value','cooldown','element'],skills:['element','cost','base','growth','scaling','cooldown','max_rank'],
+  quests:['goal','xp'],monsters:['element','nocturnal','level','hp','attack','xp','respawn'],spawns:[],deposits:[]
 }
 const [table,key,field,value]=process.argv.slice(2)
 const dir=process.env.REO_DATA||'data'
@@ -30,11 +31,17 @@ try{
     const id=Number(key)
     if(key!==undefined&&(!Number.isInteger(id)||id<0))throw new Error('Invalid id')
     if(field!==undefined){
-      const v=Number(value)
-      const fractional=['cooldown','respawn','chance'].includes(field)
-      const min=field==='chance'?0:fractional?.1:['goal','hp','level','max_rank'].includes(field)?1:0
-      if(!tables[table].includes(field)||!Number.isFinite(v)||v<min||v>(field==='nocturnal'?1:field==='chance'?100:100000)||(!fractional&&!Number.isInteger(v)))
-        throw new Error('Invalid balance field or value')
+      if(!tables[table].includes(field))throw new Error('Invalid balance field')
+      const v=field==='element'?value:Number(value)
+      if(field==='element'){
+        if(!Object.hasOwn(elements,v)||!db.prepare('SELECT element FROM '+table+' WHERE id=?').get(id)?.element)
+          throw new Error('Choose a monster, main weapon or attack skill and a valid element: '+Object.keys(elements).join(', '))
+      }else{
+        const fractional=['cooldown','respawn','chance'].includes(field)
+        const min=field==='chance'?0:fractional?.1:['goal','hp','level','max_rank'].includes(field)?1:0
+        if(!Number.isFinite(v)||v<min||v>(field==='nocturnal'?1:field==='chance'?100:100000)||(!fractional&&!Number.isInteger(v)))
+          throw new Error('Invalid balance field or value')
+      }
       const result=db.prepare('UPDATE '+table+' SET '+field+'=? WHERE id=?').run(v,id)
       if(result.changes!==1)throw new Error('Unknown id')
       console.log('Saved. Restart the game server to apply the change.')
