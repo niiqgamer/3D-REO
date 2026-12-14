@@ -18,7 +18,7 @@ const lookLimits={suit:4,skin:4,hairId:3,haircut:cuts.length,faceId:faces.length
 const lookKeys=Object.keys(lookLimits)
 export const validName=name=>typeof name==='string'&&/^[\p{L}\p{M}0-9_]{2,14}$/u.test(name)
 const initial={skillLevel:1,skillExp:0,tent:0,worldUntil:0,party:'',guild:'',config:null,stats:null,stock:null,vault:null,offlineSince:0,
-  scandium:0,yttrium:0,name:'REO',job:0,haircut:0,faceId:0,issued:false,lv:1,xp:0,sp:0,stone:0,research:0,ranks:[1,1,1],suit:0,skin:0,hairId:0,gear:starter,owned:Array.from({length:11},(_,i)=>i),kills:0,cores:0,cleared:[0,0,0]}
+  bytes:0,tokens:0,name:'REO',job:0,haircut:0,faceId:0,issued:false,lv:1,xp:0,sp:0,stone:0,research:0,ranks:[1,1,1],suit:0,skin:0,hairId:0,gear:starter,owned:Array.from({length:11},(_,i)=>i),kills:0,cores:0,cleared:[0,0,0]}
 export function fittingRoom(save={}){
   const p={...initial,...save}
   const look={name:p.name==='PHOENIX'?'REO':p.name,gear:[...p.gear]}
@@ -26,7 +26,7 @@ export function fittingRoom(save={}){
   return look
 }
 export function publicPlayer(p){
-  const {scandium,yttrium,path,dir,task,auto,contrib,pendingHit,pendingRoll,moveTTL,cursor,retaliate,offlineSince,chatAt,searchAt,planAt,picking,comboUntil,...rest}=p
+  const {bytes,tokens,path,dir,task,auto,contrib,pendingHit,pendingRoll,moveTTL,cursor,retaliate,offlineSince,chatAt,searchAt,planAt,picking,comboUntil,...rest}=p
   if(pendingHit?.mode==='scan')rest.aim=pendingHit.id
   return rest
 }
@@ -55,6 +55,11 @@ export function createGame(db=catalog,clock=Date.now,idle=false,chance=()=>dice.
       running:false,selected:null,cursor:{active:0,buff:0,item:0},retaliate:null,searchAt:0,planAt:0,pose:'idle',sit:false,action:0,hit:0,
       dead:0,path:[],dir:null,task:null,mining:null,auto:null,moveTTL:0,walk:0,time:0}
     if(p.name==='PHOENIX')p.name='REO'
+    // Browser saves from V3 still use the old wallet keys.
+    for(const [old,key] of [['scandium','bytes'],['yttrium','tokens']]){
+      if(save[key]==null&&Number.isFinite(save[old]))p[key]=save[old]
+      delete p[old]
+    }
     p.owned=[...new Set(p.owned.filter(i=>Number.isInteger(i)&&db.items[i]?.slot))]
     p.gear=[...new Set(p.gear.filter(i=>p.owned.includes(i)&&compatible(i,p.job)))]
     p.cleared=[...p.cleared]
@@ -70,6 +75,13 @@ export function createGame(db=catalog,clock=Date.now,idle=false,chance=()=>dice.
   }
   function emit(p,text,kind='info',x=p.x,z=p.z,hand,extra){
     events.push({id:p.id,text,kind,x,z,hand,...extra,...(['damage','pulse'].includes(kind)?{area:p.area}:{privateTo:p.id})})
+  }
+  // Normal: level × 1–2 Bytes. Elite: level × 3–5 Bytes.
+  function payBytes(p,m){
+    const [low,high]=m.elite?[3,5]:[1,2]
+    const bytes=m.level*(low+Math.min(high-low,Math.floor(chance()*(high-low+1))))
+    p.bytes+=bytes
+    emit(p,'+'+bytes+' Bytes','byte',m.x,m.z,undefined,{total:p.bytes})
   }
   function grant(p,xp){
     p.xp+=xp
@@ -140,6 +152,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false,chance=()=>dice.
         if(q&&!q.dead&&dist(q,m)<12){
           if(!idle)events.push({kind:'defeat',id:q.id,privateTo:q.id,x:m.x,z:m.z,element:m.element,elite:m.elite})
           grant(q,definition.xp)
+          payBytes(q,m)
           q.kills++
         }
       }
@@ -649,7 +662,7 @@ export function* idleSteps(saved,db=catalog,now=Date.now()){
   const g=createGame(db,()=>time,true),p=g.add('idle',saved)
   g.input(p,{cmd:'auto',on:true})
   const kills=p.kills
-  let xp=0,skill=0
+  let xp=0,skill=0,bytes=0
   for(let i=0;p.running&&i<seconds*4;i++){
     if(i%480===479)yield
     time+=250
@@ -657,11 +670,12 @@ export function* idleSteps(saved,db=catalog,now=Date.now()){
     for(const e of g.events){
       if(e.kind==='xp')xp+=parseInt(e.text)
       if(e.kind==='skillxp')skill+=parseInt(e.text)
+      if(e.kind==='byte')bytes+=parseInt(e.text)
     }
     g.events.length=0
   }
   Object.assign(saved,savePlayer(p))
-  return {seconds,kills:p.kills-kills,xp,skill}
+  return {seconds,kills:p.kills-kills,xp,skill,bytes}
 }
 
 export function resumeIdle(...args){
@@ -671,4 +685,4 @@ export function resumeIdle(...args){
   while(!result.done)
   return result.value
 }
-export const idleText=r=>'Offline Idle • '+Math.floor(r.seconds/60)+' นาที • '+r.kills+' ตัว • +'+r.xp+' EXP • +'+r.skill+' Skill EXP'
+export const idleText=r=>'Offline Idle • '+Math.floor(r.seconds/60)+' นาที • '+r.kills+' ตัว • +'+r.xp+' EXP • +'+r.skill+' Skill EXP • +'+(r.bytes??0)+' Bytes'

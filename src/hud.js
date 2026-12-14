@@ -182,7 +182,8 @@ export function fieldTools(){
   const more=$('more'),extra=$('extra')
   function expand(open){
     more.setAttribute('aria-expanded',open)
-    more.setAttribute('aria-label',open?'ย่อทางลัด':'ขยายทางลัด')
+    more.setAttribute('aria-label',more.dataset.hint=open?'ซ่อนทางลัด':'แสดงทางลัด')
+    more.innerHTML=hudIcon(open?'hide':'show')
     extra.hidden=!open
   }
   more.onclick=()=>{

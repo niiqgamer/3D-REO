@@ -50,7 +50,7 @@ async function join(socket,token,look){
   const s={p,token,socket,needsSync:true}
   sessions.set(id,s)
   save(s)
-  socket.send(JSON.stringify({id,token,catalog:db.data,wallet:{scandium:p.scandium,yttrium:p.yttrium}}))
+  socket.send(JSON.stringify({id,token,catalog:db.data,wallet:{bytes:p.bytes,tokens:p.tokens}}))
   return s
 }
 wss.on('connection',(ws,req)=>{
