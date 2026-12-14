@@ -70,3 +70,4 @@ export function sculptCut(t,id,shade,base,tip,helmet){
     }
   }
 }
+export const fashions=['สำรวจ','เดินป่า','วิ่งเทรล','ชุดฝึก']

@@ -2,7 +2,7 @@
 #left{grid-auto-flow:column;align-items:start}
 #droid{display:flex;align-items:center;gap:8px;padding:7px 14px 8px 8px;border-radius:30px;min-width:156px;justify-content:flex-start;text-align:left}
 #droidFace{width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#e6fbff,#93cde6);box-shadow:inset 0 0 0 2.5px #8bdcf2,0 0 0 2px #4b8fb0;display:grid;place-items:center;flex:none;position:relative}
-#droidFace svg{width:84%;height:84%}
+#droidFace .droidFace{width:84%;height:84%}
 .droidInfo{display:grid;gap:3px;min-width:94px}
 #droidName{font-size:15px;font-weight:1000;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.1}
 #droidModel{font:600 11px/1.15 Fredoka;background:#2f6a87;color:#f0fdff;border-radius:8px;padding:1px 7px;justify-self:start;white-space:nowrap}
@@ -24,7 +24,23 @@
 .droidApp header h2 .droidFace{width:1.7em;height:1.7em}
 .droidHero{display:grid;grid-template-columns:auto 1fr;gap:clamp(12px,2vw,28px);align-items:center}
 .droidPortrait{width:clamp(92px,19vh,176px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 35%,#eefcff,#93cde6);box-shadow:inset 0 0 0 4px #fff,0 4px 0 #60456333;display:grid;place-items:center}
-.droidPortrait svg{width:80%;height:80%}
+.droidPortrait .droidFace{width:80%;height:80%}
+.prismBadge{display:block;background-image:url(droid-prism.png);background-repeat:no-repeat}
+.droidPortrait:has(.prismBadge),#droidFace:has(.prismBadge){background:radial-gradient(circle at 50% 45%,#817ac3,#373465 63%,#29284e)}
+.droidPortrait .prismBadge{width:87%;height:87%;filter:drop-shadow(0 3px 2px #20194866)}
+.shellIcon{display:flex}
+#droidBadge{display:flex}
+.shellPicker{display:flex;gap:8px}
+.shellPicker button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:4px 8px;min-height:38px;border-radius:14px;background:#f4eef8;color:#574365;font:600 15px Fredoka}
+.shellPicker .droidFace{width:27px;height:27px}
+.shellPicker button[aria-pressed=true]{background:#485987;color:#fff;box-shadow:inset 0 0 0 2px #8be0f2}
+.shellDyes{display:flex;gap:6px;justify-content:space-between;max-width:305px;padding:3px}
+.shellDyes button{background:radial-gradient(ellipse 30% 19% at 32% 21%,#fffd,transparent),linear-gradient(145deg,var(--light) 12%,var(--dye) 49%,var(--deep) 95%);border-radius:50%;width:clamp(25px,6vw,32px);min-width:0;aspect-ratio:1;padding:0;box-shadow:inset 0 0 0 1.5px #fff8,inset 0 -2px 3px #39335930,0 1px 3px #39335955}
+.shellDyes button[aria-pressed=true]{outline:2px solid #535b88;outline-offset:2px}
+.shellDyes button[aria-pressed=true]::after{content:'✓';color:#fff;text-shadow:0 1px 3px #231b54,0 0 2px #231b54;font-weight:900}
+.droidPortrait{position:relative}
+.label.companion{white-space:pre;line-height:14px;text-align:center;font-size:11px;color:#fff;letter-spacing:0;background:#2b254999;border-radius:8px;padding:1px 6px;font-weight:600}
+.label.companion.local{color:#b9ffff}
 .droidCard{display:grid;gap:9px}
 .droidCard label{font-size:13px;color:#7a5a7d}
 .nameRow{gap:8px}

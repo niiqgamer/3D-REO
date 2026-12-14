@@ -115,6 +115,16 @@ function pack(t,gold){
   }
 }
 
+export function trainingTop(t,[shell,seam,trim]){
+  t.module('Training_Top')
+  t.band('chest',shell,[[.28,.34,.231,.045],[.51,.349,.239,.046],[.81,.383,.294,.022],
+    [.946,.407,.283],[1.096,.365,.269,-.047],[1.212,.209,.18,-.053]],.91,18)
+  t.band('chest',seam,[[1.17,.253,.252,-.042],[1.235,.246,.236,-.042],[1.267,.195,.204,-.042]],.95,18)
+  t.patch('chest',seam,0,.844,.317,.118,.171,.026,.012,[0,0,.785])
+  t.patch('chest',cyan,0,.844,.336,.062,.089,.021,.009,[0,0,.785])
+  t.band('chest',trim,[[.365,.377,.268,.044],[.409,.378,.269,.044]],.91,18)
+}
+
 export function belt(t,gold){
   const {module,band,tuft,patch}=t,b='hip'
   module('Utility_Belt')
@@ -239,12 +249,16 @@ function trousers(t,pants){
   })
 }
 
-export function legs(t,[,seam,,gold],has,pants){
+export function legs(t,[,seam,,gold],has,pants,shorts=false){
   const {module,band,patch,ball}=t
   module('Cargo_Pants')
-  trousers(t,pants)
+  if(!shorts)trousers(t,pants)
   for(const s of sides){
     const l='thigh'+s,k='shin'+s,id=side(s)
+    if(shorts){
+      boot(t,s,has(8),seam,gold)
+      continue
+    }
     module('Cargo_Pants')
     band(k,pants,[[-.71,.143],[-.665,.158],[-.63,.186],[-.578,.238],[-.485,.277],[-.402,.273],
       [-.181,.229],[-.078,.213],[.014,.184],[.086,.14]],.87,16,[l,y=>smooth(y,-.12,.113)])

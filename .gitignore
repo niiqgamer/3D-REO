@@ -2,3 +2,12 @@ node_modules/
 data/
 checks/
 *.log
+
+# Local Meshy originals and reference art. Keep rigged exports and game assets tracked.
+/models/MASTER_AI-DROID.blend
+/models/REO_Master_Base_V01.blend
+/ref/MASTER_AI-Droid-1.png
+/ref/MASTER_AI-Droid-2.png
+/ref/REO_BaseBody_back.png
+/ref/REO_BaseBody_front.png
+/ref/REO_BaseBody_side.png

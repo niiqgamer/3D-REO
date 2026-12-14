@@ -36,7 +36,6 @@ function eyeball(t,s,iris,size){
 
 export function face(t,skin,id){
   const {module,ball,tuft,lite}=t,b='head'
-  const [iris,size,angle,weight]=styles[id]
   module('Head_Base',1)
   const blush=new T.Color(skin).multiply(new T.Color('#ffb597'))
   const rows=[
@@ -69,6 +68,12 @@ export function face(t,skin,id){
     if(!lite)ball(b,warm,s*.548,-.144,.051,.062,.092,.028,[0,.63*s,0])
     if(!lite)ball(b,skin,s*.522,-.165,.076,.036,.051,.022)
   }
+  features(t,skin,id)
+}
+
+export function features(t,skin,id){
+  const {module,ball,tuft,lite}=t
+  const [iris,size,angle,weight]=styles[id]
   for(const s of sides){
     const suffix=side(s),eye='Gaze_'+suffix
     module('Eye_'+suffix,3)
@@ -83,7 +88,7 @@ export function face(t,skin,id){
       [-.026*s,.03,.007],[.062*s,.027+angle*.04,-.035],[.136*s,-.01+angle*.1,-.09]],
       [.012,.036*weight,.036*weight,.027*weight,.006],.75,9,9)
     if([1,7,9].includes(id))tuft(eye,ink,[[.1*s,.078,.085],[.154*s,.098,.048]],[.013,.002],1,6,3)
-    if([5,8].includes(id))ball(b,ink,.296*s,-.225,.397,.012,.011,.009)
+    if([5,8].includes(id))ball('head',ink,.296*s,-.225,.397,.012,.011,.009)
   }
   module('Mouth',1)
   const smile=[.022,.047,.023,.03,.042,.003,.036,.019,.013,.038][id]

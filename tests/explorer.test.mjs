@@ -65,6 +65,38 @@ test('exported explorers match the live modules, scale and bind skeleton at all 
   }
 })
 
+test('Master Base Body exports and outfit masks stay within budget and keep feet off arm joints',()=>{
+  for(const [lod,[,limit]] of budgets.entries()){
+    const actor=makeAvatar({lod,baseOnly:true,gear:[]})
+    const data=readFileSync(new URL('../models/REO_Master_Base_V01_LOD'+lod+'.glb',import.meta.url))
+    const json=JSON.parse(data.toString('utf8',20,20+data.readUInt32LE(12)))
+    assert.deepEqual(json.animations.map(a=>a.name),clips)
+    assert.equal(json.skins[0].joints.length,52)
+    const counts=json.meshes.flatMap(m=>m.primitives.map(p=>json.accessors[p.indices].count))
+    assert.equal(counts.reduce((a,b)=>a+b,0),actor.triangles*3)
+    assert.ok(actor.triangles<=limit)
+    const {position,skinIndex,skinWeight}=actor.mesh.geometry.attributes
+    for(let i=0;i<position.count;i++){
+      assert.ok(Math.abs(skinWeight.getX(i)+skinWeight.getY(i)-1)<1e-6)
+      if(position.getY(i)>.39)continue
+      for(let k=0;k<2;k++)if(skinWeight.getComponent(i,k)>0){
+        const bone=actor.mesh.skeleton.bones[skinIndex.getComponent(i,k)]
+        assert.match(bone.name,/^(foot|shin|Toe_)/)
+      }
+    }
+    actor.dispose()
+    for(let fashion=0;fashion<4;fashion++){
+      const dressed=makeAvatar({lod,fashion})
+      const parts=dressed.mesh.geometry.userData.modules
+      assert.ok(parts.Master_Base_Body&&parts.Boot_L&&parts.Hair_Explorer_Purple_01)
+      assert.equal(!!parts.Cargo_Pants,fashion<2)
+      assert.equal(!!parts.Training_Top,fashion===1||fashion===3)
+      assert.ok(dressed.triangles<=limit)
+      dressed.dispose()
+    }
+  }
+})
+
 test('closed modules have valid triangles, normals and normalized weights, including all ten fingers',()=>{
   for(let lod=0;lod<3;lod++){
     const actor=makeAvatar({lod})

@@ -312,9 +312,11 @@ function droidCard(p){
   const d=p.droid,card=$('droid')
   if(!d)return
   const state=p.dig?'dig':d.battery<=0?'empty':'follow'
-  if(card.dataset.state!==state||!$('droidFace').firstChild){
+  if(card.dataset.state!==state||card.dataset.shell!==d.shell||card.dataset.color!==String(d.color)||!$('droidFace').firstChild){
     card.dataset.state=state
-    $('droidFace').innerHTML=droidFace(state==='dig')
+    card.dataset.shell=d.shell
+    card.dataset.color=d.color
+    $('droidFace').innerHTML=droidFace(state==='dig',d.shell,d.color)
   }
   text('droidName',d.name)
   text('droidModel','Model Lv. '+d.model)
@@ -470,6 +472,27 @@ function updateLabels(p){
   if(dist(p,gate)<12&&dist(p,gate)>5){
     label('gate','portal','✦ '+catalog.maps[1-p.area].name,gate.x,3.23,gate.z)
     seen.add('gate')
+  }
+  const tags=[]
+  for(const owner of client.state.players){
+    const bot=view.companions.get(owner.id)?.group
+    if(!bot?.visible)continue
+    const {x,y,z}=bot.position
+    const key='bot:'+owner.id
+    const compact=owner.name.length+owner.droid.name.length>16
+    const title=owner.name+"'s"+(compact?'\n':' ')+owner.droid.name
+    const tag=label(key,'companion'+(owner.id===client.id?' local':''),title,x,y+.72,z)
+    // Stack nearby names on screen even when several droids mine the same cell.
+    const point=view.place(x,z,y+.72)
+    const height=compact?33:19
+    let bottom=point.y
+    for(const other of tags){
+      if(Math.abs(point.x-other.x)<132&&bottom>other.top&&bottom-height<other.bottom)bottom=other.top
+    }
+    tag.style.translate='0 '+Math.round(bottom-point.y)+'px'
+    tags.push({x:point.x,top:bottom-height,bottom})
+    tags.sort((a,b)=>b.bottom-a.bottom)
+    seen.add(key)
   }
   for(const [id,actor] of view.actors){
     const v=client.state.players.find(q=>q.id===id)

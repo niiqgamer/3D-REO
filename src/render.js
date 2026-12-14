@@ -4,7 +4,8 @@ import {landscape} from './scenery.js'
 import {makeAvatar,animate} from './avatar.js'
 import {fingers,side,sides} from './explorer-rig.js'
 import {environment} from './atmosphere.js'
-import {drone,creature,ore,strideMob} from './creatures.js'
+import {companion} from './droid-view.js'
+import {creature,ore,strideMob} from './creatures.js'
 import {light,shadow} from './light.js'
 import {attackContact} from './catalog.js'
 import {dist,clamp,river,bridges} from './world.js'
@@ -62,9 +63,10 @@ export function createView(canvas){
   world.add(lock)
   const actors=new Map(),mobs=[],crystals=[]
   const pointer=ring(.48,.072,0xffffff),select=ring(.87,.027,0xfffdf5)
-  const friend=drone(),petShade=shadow(.947,.619)
+  const companions=new Map()
   // Mining beam and ground ring shown while the droid digs on its own.
   const beam=new T.Mesh(new T.CylinderGeometry(.035,.26,1,18,1,true),new T.MeshBasicMaterial({color:0x63f6ff,transparent:true,opacity:.42,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending}))
+  const beamAxis=new T.Vector3(0,1,0),beamDirection=new T.Vector3()
   const digRing=ring(.62,.07,0x63f6ff,.8),digArc=ring(.82,.045,0xffd36b,.9,Math.PI*1.2)
   world.add(beam,digRing,digArc)
   const wave=ring(1,.063,0x57e6ff)
@@ -74,7 +76,7 @@ export function createView(canvas){
   const dots=new T.BufferGeometry()
   dots.setAttribute('position',new T.Float32BufferAttribute(sparks,3))
   const dust=new T.Points(dots,new T.PointsMaterial({color:0x9efff5,size:.049,transparent:true,opacity:.83,depthWrite:false}))
-  world.add(dust,select,friend,petShade,pointer,wave)
+  world.add(dust,select,pointer,wave)
   wave.visible=pointer.visible=false
   const ray=new T.Raycaster(),floor=new T.Plane(new T.Vector3(0,1,0),0)
   const studio=new T.Scene(),studioCam=view(),studioShade=shadow(3.74,1.74,.34)
@@ -84,7 +86,7 @@ export function createView(canvas){
   const options={weather:true,quality:touch?'low':'high',zoomPercent:defaultZoom,
     get zoom(){return cameraScale(this.zoomPercent)},
     yaw:0,studio:false,angle:0,pose:'idle',elevation:0}
-  let time=0,sw=0,sh=0,marker=-20,pulse=-20,preview,portrait,viewID,botX=1.27,botZ=.06,botY=1.474,botArea=0,botTrip=false,heading=0
+  let time=0,sw=0,sh=0,marker=-20,pulse=-20,preview,portrait,heading=0
   function resize(){
     sw=innerWidth;sh=innerHeight
     const scale=options.quality==='low'?Math.min(1.34,devicePixelRatio):Math.min(1.85,devicePixelRatio)
@@ -114,7 +116,7 @@ export function createView(canvas){
       pulse=time
     }
   }
-  const outfitId=p=>[p.suit,p.skin,p.hairId,p.haircut,p.faceId,...p.gear].join(':')
+  const outfitId=p=>[p.fashion,p.suit,p.skin,p.hairId,p.haircut,p.faceId,...p.gear].join(':')
   function updatePortrait(p,dest){
     if(portrait===outfitId(p))return
     portrait=outfitId(p)
@@ -160,8 +162,8 @@ export function createView(canvas){
     for(const s of sides){
       const id=side(s),dest=document.querySelector('[data-hand="'+id+'"]')
       if(!dest||dest.dataset.outfit===portrait)continue
-      const first=parts['Jacket_Sleeve_'+id][0]
-      const last=(parts['Glove_'+id]??parts['Hand_'+id]).at(-1)
+      const first=(parts['Jacket_Sleeve_'+id]??parts.Master_Base_Body)[0]
+      const last=(parts['Glove_'+id]??parts['Hand_'+id]??parts.Master_Base_Body).at(-1)
       const rotations=new Map()
       const turn=(bone,x,y,z)=>{
         const rotation=bones[bone].rotation
@@ -207,10 +209,11 @@ export function createView(canvas){
     updatePortrait(p,avatar)
     if(options.studio&&studioCanvas)showStudio(dt,studioCanvas)
     if(document.querySelector('.tablet[open]'))showHands()
-    if(!actors.has(id)||viewID!==id){viewID=id;botX=p.x+1.28;botZ=p.z-.11}
     for(const [id,a] of actors) if(!s.players.some(v=>v.id===id)){
       a.dispose()
       actors.delete(id)
+      companions.get(id)?.dispose()
+      companions.delete(id)
     }
     const factor=1-Math.exp(-dt*20)
     for(const v of s.players){
@@ -277,30 +280,37 @@ export function createView(canvas){
     select.position.set(x,y+.015,z)
     select.visible=!p.dead
     select.scale.setScalar(1+.042*Math.sin(time*2.53))
-    // The droid flies to its dig spot and back. Teleports (respawn, portal) still snap it to the hero.
-    const dig=p.dig?.area===p.area?p.dig:null
-    if(p.area!==botArea){botArea=p.area;botTrip=false;botX=x+1.28;botZ=z-.11}
-    const goalX=dig?dig.x+.42*Math.sin(time*.8):x+1.339*Math.cos(heading)
-    const goalZ=dig?dig.z+.42*Math.cos(time*.8):z-.089-1.339*Math.sin(heading)
-    if(dig)botTrip=true
-    const gap=Math.hypot(botX-goalX,botZ-goalZ)
-    if(botTrip&&!dig&&gap<1.5)botTrip=false
-    const lag=!botTrip&&gap>8?1:1-Math.exp(-dt*(botTrip?Math.max(1.6,9/Math.max(gap,1)):4))
-    botX=mix(botX,goalX,lag)
-    botZ=mix(botZ,goalZ,lag)
-    botY=mix(botY,dig&&gap<2?1.02:1.474,1-Math.exp(-dt*3))
-    friend.position.set(botX,botY+.097*Math.sin(time*2.43),botZ)
-    friend.rotation.set(dig&&gap<2?.38:.02,(dig?time*.8+Math.PI:heading-.349)+.17*Math.sin(time*1.51),.095*Math.cos(time*2.43))
-    petShade.position.set(botX,(dig?0:y)+.017,botZ)
-    const mining=!!dig&&gap<2
+    const occupied=s.players.filter(v=>v.area===p.area&&actors.get(v.id).group.visible)
+      .map(v=>actors.get(v.id).group.position)
+    let mining=false
+    for(const owner of s.players){
+      const own=owner.id===id
+      const actor=actors.get(owner.id)
+      let bot=companions.get(owner.id)
+      if(!owner.droid||owner.area!==p.area||(!own&&(owner.dig?dist(p,owner.dig)>range:!actor.group.visible))){
+        bot?.hide()
+        continue
+      }
+      if(!bot){
+        bot=companion(world)
+        companions.set(owner.id,bot)
+      }
+      const active=bot.update(owner,actor.group.position,own,!own||options.quality==='low',heading,time,dt,occupied)
+      if(own)mining=active
+    }
     beam.visible=digRing.visible=digArc.visible=mining
     if(mining){
-      beam.scale.set(1,botY-.1,1)
-      beam.position.set(botX,(botY-.1)/2,botZ)
+      const bot=companions.get(id).group
+      const {x:botX,y:top,z:botZ}=vector.set(0,p.droid.shell==='Prism'?-.54:-.28,0)
+        .applyQuaternion(bot.quaternion).add(bot.position)
+      beamDirection.set(botX-p.dig.x,top,botZ-p.dig.z)
+      beam.scale.set(1,beamDirection.length(),1)
+      beam.quaternion.setFromUnitVectors(beamAxis,beamDirection.normalize())
+      beam.position.set((botX+p.dig.x)/2,top/2,(botZ+p.dig.z)/2)
       beam.material.opacity=.3+.14*Math.sin(time*11)
-      digRing.position.set(dig.x,.05,dig.z)
+      digRing.position.set(p.dig.x,.05,p.dig.z)
       digRing.scale.setScalar(1+.08*Math.sin(time*4))
-      digArc.position.set(dig.x,.06,dig.z)
+      digArc.position.set(p.dig.x,.06,p.dig.z)
       digArc.rotation.z=time*2.2
     }
     wave.visible=time-pulse<.68
@@ -354,5 +364,5 @@ export function createView(canvas){
     ray.setFromCamera({x:2*x/sw-1,y:1-2*y/sh},camera)
     return !!ray.intersectObject(camp.children[0]).length
   }
-  return {onTent,draw,dress,options,resize,place,unproject,markerAt,effect,actors,renderer}
+  return {onTent,draw,dress,options,resize,place,unproject,markerAt,effect,actors,companions,renderer}
 }

@@ -1,4 +1,5 @@
 // Vector art for AI-Droid ores (25–29) and the droid itself. Batteries 20–24 are PNGs, see gear-art.js.
+import {droidColors} from './droid.js'
 const ink='#2c3352'
 const svg=(id,body,defs='')=>`<svg class="gear-art droid-art" data-item-art="${id}" viewBox="0 0 64 64" aria-hidden="true"><defs>${defs}</defs>${body}</svg>`
 const linear=(id,stops,x2=1,y2=0)=>`<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${stops.map((c,i)=>`<stop offset="${i/(stops.length-1)}" stop-color="${c}"/>`).join('')}</linearGradient>`
@@ -40,15 +41,17 @@ const art={
 export const droidArt=id=>art[id]?.()??''
 
 // The companion as a small badge for the HUD card and the AI-Droid tablet.
-export function droidFace(digging=false){
+export function droidFace(digging=false,shell='Classic',color=0){
+  if(shell==='Prism')return `<span class="droidFace prismBadge" aria-hidden="true" style="background-size:${100*droidColors.length}% 100%;background-position:${100*color/(droidColors.length-1)}% 50%"></span>`
+  const {tint,trim=tint,light}=droidColors[color]
   return `<svg class="droidFace" viewBox="0 0 64 64" aria-hidden="true">
     <defs>${radial('df',['#ffffff','#fff6df','#d9cdb5'])}</defs>
-    <path d="M32 6v7" stroke="${ink}" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="6" r="4" fill="#ffbe39" stroke="${ink}" stroke-width="1.6"/>
-    <ellipse cx="9" cy="31" rx="6" ry="9" fill="#ffbe39" stroke="${ink}" stroke-width="2"/><ellipse cx="55" cy="31" rx="6" ry="9" fill="#ffbe39" stroke="${ink}" stroke-width="2"/>
+    <path d="M32 6v7" stroke="${ink}" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="6" r="4" fill="${trim}" stroke="${ink}" stroke-width="1.6"/>
+    <ellipse cx="9" cy="31" rx="6" ry="9" fill="${trim}" stroke="${ink}" stroke-width="2"/><ellipse cx="55" cy="31" rx="6" ry="9" fill="${trim}" stroke="${ink}" stroke-width="2"/>
     <ellipse cx="32" cy="32" rx="22" ry="19" fill="url(#df)" stroke="${ink}" stroke-width="2.4"/>
     <ellipse cx="32" cy="34" rx="16" ry="11" fill="#313457"/>
-    <g fill="#63f6ff"><rect x="23" y="29" width="5" height="${digging?3:8}" rx="2.5"/><rect x="36" y="29" width="5" height="${digging?3:8}" rx="2.5"/></g>
-    <ellipse cx="32" cy="52" rx="9" ry="4" fill="#ffbe39" stroke="${ink}" stroke-width="1.8"/>
-    ${digging?`<path d="M32 56v6M26 57l-3 5M38 57l3 5" stroke="#63f6ff" stroke-width="2.4" stroke-linecap="round"/>`:''}
+    <g fill="${light}"><rect x="23" y="29" width="5" height="${digging?3:8}" rx="2.5"/><rect x="36" y="29" width="5" height="${digging?3:8}" rx="2.5"/></g>
+    <ellipse cx="32" cy="52" rx="9" ry="4" fill="${trim}" stroke="${ink}" stroke-width="1.8"/>
+    ${digging?`<path d="M32 56v6M26 57l-3 5M38 57l3 5" stroke="${light}" stroke-width="2.4" stroke-linecap="round"/>`:''}
   </svg>`
 }

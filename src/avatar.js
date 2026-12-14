@@ -2,10 +2,11 @@ import * as T from 'three'
 import {orb} from './forms.js'
 import {mineralKit,punchPose,bladePose,readerPose,comboPose} from './combat.js'
 import {starter,strike,attackContact} from './catalog.js'
-import {face} from './face.js'
+import {face,features} from './face.js'
+import {baseBody} from './base-body.js'
 import {hair} from './explorer-hair.js'
 import {firstMasterCut} from './cuts.js'
-import {arms,belt,jacket,legs} from './explorer-outfit.js'
+import {arms,belt,jacket,legs,trainingTop} from './explorer-outfit.js'
 import {tailor,fieldMaterial,cyan as blue} from './tailor.js'
 import {skeleton,side,sides,fingers,headHeight,headScale,hipHeight,ankle,thighLength,shinLength} from './explorer-rig.js'
 
@@ -52,21 +53,36 @@ function fieldTablet(t){
 }
 
 const cache=new Map()
-export function makeAvatar({suit=0,skin=0,hairId=0,haircut=0,faceId=0,lite=false,lod=lite?2:0,gear=starter,holding=false,backpack=true,studio=false}={}){
+export function makeAvatar({suit=0,skin=0,hairId=0,haircut=0,faceId=0,lite=false,lod=lite?2:0,gear=starter,holding=false,backpack=true,studio=false,fashion,baseOnly=false}={}){
   const has=id=>gear.includes(id)
   const detailedHair=studio&&lod===0&&haircut>=firstMasterCut
-  const rig=skeleton(), key=[suit,skin,hairId,haircut,faceId,lod,holding,backpack,detailedHair,...gear].join('.')
+  const rig=skeleton(), key=[fashion,baseOnly,suit,skin,hairId,haircut,faceId,lod,holding,backpack,detailedHair,...gear].join('.')
   if(!cache.has(key)){
     const t=tailor(rig,lod)
-    face(t,skins[skin],faceId)
-    hair(t,hairs[hairId],outfits[suit][3],has,haircut,skins[skin],detailedHair)
+    const master=baseOnly||fashion!==undefined
+    const sleeveless=fashion===1||fashion===3
+    const shorts=fashion===2||fashion===3
+    if(master){
+      const covered=new Set()
+      if(!baseOnly){
+        if(!sleeveless)for(const zone of ['trunk','arm','hand'])covered.add(zone)
+        if(!shorts)covered.add('leg')
+        covered.add('foot')
+      }
+      baseBody(t,skins[skin],baseOnly?'#ee91b9':outfits[suit][0],covered)
+      features(t,skins[skin],faceId)
+    }else face(t,skins[skin],faceId)
+    if(!baseOnly)hair(t,hairs[hairId],outfits[suit][3],has,haircut,skins[skin],detailedHair)
     const palette=has(4)?outfits[suit]:[mid,navy,outfits[suit][2],outfits[suit][3]]
-    jacket(t,skins[skin],palette,has,backpack)
-    belt(t,palette[3])
-    arms(t,skins[skin],palette,has)
-    legs(t,palette,has,[mid,'#316784','#695494','#a8583d'][suit])
-    if(holding)fieldTablet(t)
-    else mineralKit(t,has)
+    if(!baseOnly){
+      if(sleeveless)trainingTop(t,outfits[suit])
+      else jacket(t,skins[skin],palette,has,backpack)
+      if(fashion!==3)belt(t,palette[3])
+      if(!sleeveless)arms(t,skins[skin],palette,has)
+      legs(t,palette,has,[mid,'#316784','#695494','#a8583d'][suit],shorts)
+      if(holding)fieldTablet(t)
+      else mineralKit(t,has)
+    }
     cache.set(key,t.finish())
     if(cache.size>12){
       for(const [k,g] of cache)if(!g.userData.users&&k!==key){

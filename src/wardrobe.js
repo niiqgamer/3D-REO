@@ -1,5 +1,5 @@
 import {outfits,skins,hairs} from './avatar.js'
-import {cuts,faces} from './cuts.js'
+import {cuts,faces,fashions} from './cuts.js'
 import {validName} from './game.js'
 import {icon} from './icons.js'
 
@@ -7,9 +7,10 @@ const $=id=>document.getElementById(id)
 const styles=[
   ['haircut','ทรงผม',cuts],
   ['faceId','ใบหน้า',faces],
+  ['fashion','แฟชั่น',fashions],
   ['hairId','สีผม',['ม่วง','กรมท่า','ส้ม'],hairs.map(c=>c[1])],
   ['skin','สีผิว',['พีช','น้ำผึ้ง','น้ำตาลเข้ม','ครีม'],skins],
-  ['suit','ชุดสำรวจ',['ครีม','ฟ้า','ม่วง','เหลือง'],outfits.map(([base,,trim])=>'linear-gradient(135deg,'+base+' 65%,'+trim+' 65%)')]
+  ['suit','สีชุด',['ครีม','ฟ้า','ม่วง','เหลือง'],outfits.map(([base,,trim])=>'linear-gradient(135deg,'+base+' 65%,'+trim+' 65%)')]
 ]
 const number=n=>String(n).padStart(2,'0')
 

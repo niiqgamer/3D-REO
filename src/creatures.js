@@ -1,9 +1,10 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {tint,orb,loft,box,sweep} from './forms.js'
+import {droidColors} from './droid.js'
 import {shadow} from './light.js'
 const shapes=new Map()
-function sculpt(key,fn){
+function shape(key,fn){
   if(!shapes.has(key)){
     const pieces=[]
     function piece(g,col,x,y,z,rz=0,ry=0,rx=0){
@@ -17,25 +18,32 @@ function sculpt(key,fn){
     shapes.set(key,geo)
     pieces.forEach(g=>g.dispose())
   }
-  return new T.Mesh(shapes.get(key),new T.MeshStandardMaterial({roughness:.83,vertexColors:true}))
+  return shapes.get(key)
 }
-const navy='#313457',white='#fffaeb',cyan='#63f6ff',gold='#ffbe39'
-export function drone(){
-  return sculpt('bot',(o,part)=>{
+function sculpt(key,fn){
+  return new T.Mesh(shape(key,fn),new T.MeshStandardMaterial({roughness:.83,vertexColors:true}))
+}
+const navy='#313457',white='#fffaeb'
+export function droneGeometry(color=0){
+  const {tint,trim=tint,light}=droidColors[color]
+  return shape('bot'+color,o=>{
     o(white,0,0,0,.335,.292,.282)
     o(navy,0,-.011,.123,.296,.231,.218)
     o('#2e4660',0,0,.161,.276,.197,.199)
-    o(gold,0,-.258,0,.145,.068,.154)
-    o(cyan,0,-.301,.006,.096,.056,.113)
+    o(trim,0,-.258,0,.145,.068,.154)
+    o(light,0,-.301,.006,.096,.056,.113)
     for(const s of [-1,1]){
-      o(cyan,s*.102,.014,.351,.031,.073,.014,0,.18*s)
-      o(gold,s*.301,.023,.024,.086,.15,.128)
+      o(light,s*.102,.014,.351,.031,.073,.014,0,.18*s)
+      o(trim,s*.301,.023,.024,.086,.15,.128)
       o(navy,s*.34,.041,.046,.063,.089,.071)
       o(white,s*.399,.163,-.004,.068,.176,.078,-.59*s)
     }
     o(navy,0,.289,0,.029,.113,.029)
-    o(gold,0,.418,0,.065,.066,.066)
+    o(trim,0,.418,0,.065,.066,.066)
   })
+}
+export function drone(){
+  return new T.Mesh(droneGeometry(),new T.MeshStandardMaterial({roughness:.52,vertexColors:true}))
 }
 const palettes=[
  ['#aa8bc6','#f3dac4','#e98873'],['#d48b9e','#ead4be','#ffbc81'],['#cd695e','#ffe1c5','#ef985d'],['#69a289','#ecdfbb','#e7c76b'],

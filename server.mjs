@@ -135,6 +135,8 @@ setInterval(()=>{
       const players=frame.players.map(v=>{
         if(v.id===s.p.id)return v
         const {config,worldUntil,party,guild,stock,vault,droid,dig,...avatar}=v
+        avatar.droid={shell:droid.shell,color:droid.color,name:droid.name}
+        if(dig)avatar.dig={area:dig.area,x:dig.x,z:dig.z}
         return avatar
       })
       ws.send(encode({...frame,players,events:frame.events.filter(e=>canReceive(e,s.p))}))

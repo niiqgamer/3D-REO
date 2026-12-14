@@ -7,4 +7,5 @@ for(const weight of [400,500,600,700])copyFileSync(thai+'/files/mitr-thai-'+weig
 copyFileSync(fred+'/LICENSE','public/fredoka.license.txt')
 copyFileSync(thai+'/LICENSE','public/mitr.license.txt')
 copyFileSync('node_modules/three/LICENSE','public/three.license.txt')
-await build({entryPoints:['src/main.js'], outfile:'public/reo.js', bundle:true, minify:true, target:'es2020', legalComments:'eof'})
+await build({entryPoints:['src/main.js'], outfile:'public/reo.js', bundle:true, minify:true,
+  loader:{'.glb':'binary'}, target:'es2020', legalComments:'eof'})

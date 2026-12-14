@@ -82,8 +82,8 @@ function metresPerUnit(){
 }
 const metres=metresPerUnit()
 
-export async function exportModel(lod){
-  const actor=makeAvatar({lod})
+export async function exportModel(lod,options={},name=master){
+  const actor=makeAvatar({...options,lod})
   const {mesh,bones}=actor,geometry=mesh.geometry
   const animations=Object.entries(durations).map(([pose,d])=>bake(pose,d,actor,metres))
   animate(actor,'a')
@@ -138,5 +138,5 @@ export async function exportModel(lod){
     action.stop()
   }
   actor.dispose()
-  return {bytes,name:master+'_LOD'+lod+'.glb',triangles,modules:Object.keys(modules).length,bones:rig.bones.length}
+  return {bytes,name:name+'_LOD'+lod+'.glb',triangles,modules:Object.keys(modules).length,bones:rig.bones.length}
 }

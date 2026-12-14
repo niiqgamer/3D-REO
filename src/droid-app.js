@@ -4,7 +4,7 @@ import {icon} from './icons.js'
 import {load} from './network.js'
 import {droidFace} from './droid-art.js'
 import {zoneId} from './world.js'
-import {cells,cellCharge,droidXP,maxModel,maxShare,findList,digSeconds,digTables,digValue,droidName} from './droid.js'
+import {cells,cellCharge,droidXP,maxModel,maxShare,findList,digSeconds,digTables,digValue,droidName,droidShells,droidColors} from './droid.js'
 
 const $=id=>document.getElementById(id)
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -25,7 +25,7 @@ export function openDroid(client,self,show,close,start=0){
   show('tablet','AI-Droid Setting',`
     ${tabletHands}
     <div class="case"><div class="screen app droidApp">
-      <header><h2>${droidFace()}AI-Droid Setting</h2>
+      <header><h2><span id="droidBadge"></span>AI-Droid Setting</h2>
       <nav>${tabs.map((t,i)=>`<button data-page="${i}">${t}</button>`).join('')}</nav>
       <button id="sleep" aria-label="ปิดแท็บเล็ต">${icon('close')}</button></header>
       <section id="appPage"></section>
@@ -53,10 +53,16 @@ export function openDroid(client,self,show,close,start=0){
   function info(){
     const p=self(),d=p.droid
     return `<div class="droidHero">
-      <div class="droidPortrait" id="droidPortrait">${droidFace(!!p.dig)}</div>
+      <div class="droidPortrait" id="droidPortrait"></div>
       <div class="droidCard">
         <label for="droidRename">AI-Droid's Name</label>
         <div class="row nameRow"><input id="droidRename" maxlength="14" autocomplete="off" spellcheck="false" value="${escape(d.name)}"><button class="main" id="rename">ตั้งชื่อ</button></div>
+        <div class="shellPicker" role="group" aria-label="รูปลักษณ์ AI-Droid">
+          ${droidShells.map(shell=>`<button data-shell="${shell}"><span class="shellIcon"></span>${shell}</button>`).join('')}
+        </div>
+        <div class="shellDyes" role="group" aria-label="สี AI-Droid">
+          ${droidColors.map(({name,tint,light,deep},i)=>`<button data-dye="${i}" style="--dye:${tint};--light:${light};--deep:${deep}" title="${name}" aria-label="สี${name}"></button>`).join('')}
+        </div>
         <div class="row modelRow"><span>Model Level</span><strong id="dModel"></strong></div>
         ${gauge('dExp','AI-Droid Exp')}
         ${gauge('dBat','Battery')}
@@ -98,6 +104,21 @@ export function openDroid(client,self,show,close,start=0){
   function refresh(force=false){
     const p=self(),d=p.droid
     if(!force&&signature(p)!==stamp)return draw()
+    if(force||pane.dataset.shell!==d.shell||pane.dataset.color!==String(d.color)){
+      pane.dataset.shell=d.shell
+      $('droidBadge').innerHTML=droidFace(false,d.shell,d.color)
+      if(!page){
+        $('droidPortrait').innerHTML=droidFace(!!p.dig,d.shell,d.color)
+        for(const choice of pane.querySelectorAll('[data-shell]')){
+          choice.querySelector('.shellIcon').innerHTML=droidFace(false,choice.dataset.shell,d.color)
+          choice.setAttribute('aria-pressed',choice.dataset.shell===d.shell)
+        }
+      }
+      pane.dataset.color=d.color
+      for(const dye of pane.querySelectorAll('[data-dye]')){
+        dye.setAttribute('aria-pressed',+dye.dataset.dye===d.color)
+      }
+    }
     const max=d.model>=maxModel
     set('dModel','Lv. '+d.model+' / '+maxModel)
     fill('dExp',max?1:d.exp/droidXP(d.model))
@@ -115,7 +136,9 @@ export function openDroid(client,self,show,close,start=0){
     const b=e.target.closest('button')
     if(!b)return
     const p=self(),d=p.droid
-    if(b.id==='rename'){
+    if(b.dataset.shell)send({cmd:'droid',op:'shell',value:b.dataset.shell})
+    else if(b.dataset.dye)send({cmd:'droid',op:'color',value:+b.dataset.dye})
+    else if(b.id==='rename'){
       const input=$('droidRename'),name=droidName(input.value)
       if(!name){
         input.setCustomValidity('ใช้ตัวอักษร ตัวเลข ช่องว่าง - หรือ _ จำนวน 2 ถึง 14 ตัว')

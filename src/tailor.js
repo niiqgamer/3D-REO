@@ -112,7 +112,7 @@ export function tailor(rig,lod){
     const a=g.attributes
     for(let i=0;i<a.position.count;i++){
       const y=a.position.getY(i)
-      const [first,second,w]=typeof blend==='function'?blend(a.position.getX(i),y)
+      const [first,second,w]=typeof blend==='function'?blend(a.position.getX(i),y,i)
         :[bone,blend?.[0],blend?blend[1](y,a.position.getZ(i)):0]
       si.push(rig.byName[first].userData.index,w?rig.byName[second].userData.index:0,0,0)
       sw.push(1-w,w,0,0)
