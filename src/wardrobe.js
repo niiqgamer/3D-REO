@@ -3,7 +3,6 @@ import {cuts,fashions,cutChoices,retiredCuts,hairPalette,eyePalette,skins,skinNa
 import {moods,moodIds} from './face-paint.js'
 import {validName} from './game.js'
 import {icon} from './icons.js'
-import {swipe} from './swipe.js'
 
 const $=id=>document.getElementById(id)
 const el=(tag,cls,text)=>{
@@ -40,8 +39,26 @@ export function wardrobe(view,client){
   const pose={angle:.22,close:false}
   const controls=[],tiles=[]
   const options=$('dressOptions')
-  // Picture grids scroll by dragging, like the tablet: no scrollbar.
-  swipe($('wardrobe'),{panes:'.pickGrid',active:()=>true})
+  // Resize the page, keeping the chosen style visible on rotation.
+  function paginate(tab,step=0){
+    const {pages,grid,prev,next,counter,ids}=tab
+    const w=pages.clientWidth,h=pages.clientHeight
+    if(!w||!h)return
+    const rows=tab.id==='outfit'?1:Math.max(1,Math.floor(h/(w<440?72:90)))
+    const columns=width=>Math.max(3,Math.floor(width/(w<360?65:84)))
+    const fits=tab.id==='outfit'||rows*columns(w)>=ids.length
+    prev.hidden=next.hidden=fits
+    const cols=tab.id==='outfit'?4:columns(grid.clientWidth)
+    const size=rows*cols,count=Math.ceil(ids.length/size)
+    const selected=Math.max(0,ids.indexOf(draft[tab.key]))
+    tab.page=step?(tab.page+step+count)%count:Math.floor(selected/size)
+    grid.style.setProperty('--cols',cols)
+    grid.style.setProperty('--rows',Math.min(rows,Math.ceil(ids.length/cols)))
+    counter.textContent=count>1?(tab.page+1)+'/'+count:''
+    counter.hidden=count===1
+    Array.from(grid.children).forEach((tile,i)=>tile.hidden=Math.floor(i/size)!==tab.page)
+  }
+  const observer=new ResizeObserver(()=>paginate(current))
   options.className='dressTabs'
   const bar=el('div','tabBar')
   bar.setAttribute('role','tablist')
@@ -60,7 +77,38 @@ export function wardrobe(view,client){
     panel.setAttribute('role','tabpanel')
     panel.setAttribute('aria-labelledby',button.id)
     const grid=el('div','pickGrid '+tab.id)
-    panel.append(grid)
+    const pages=el('div','pickPages'),counter=el('small')
+    button.append(counter)
+    function arrow(step,label,art){
+      const b=el('button')
+      b.type='button'
+      b.setAttribute('aria-label',label)
+      b.innerHTML=icon(art)
+      b.onclick=()=>paginate(tab,step)
+      return b
+    }
+    const prev=arrow(-1,'หน้าก่อนหน้า','back'),next=arrow(1,'หน้าถัดไป','next')
+    pages.append(prev,grid,next)
+    panel.append(pages)
+    Object.assign(tab,{pages,grid,prev,next,counter,page:0})
+    observer.observe(pages)
+    let start
+    pages.ontouchstart=e=>{start=e.touches.length===1?e.touches[0]:null}
+    pages.ontouchend=e=>{
+      if(!start)return
+      const end=e.changedTouches[0],dx=end.clientX-start.clientX
+      if(Math.abs(dx)>34&&Math.abs(dx)>Math.abs(end.clientY-start.clientY)){
+        e.preventDefault()
+        paginate(tab,dx<0?1:-1)
+      }
+      start=null
+    }
+    pages.onwheel=e=>{
+      if(Math.abs(e.deltaY)<4||next.hidden)return
+      const now=performance.now()
+      if(now-(tab.wheelTime??-Infinity)>250)paginate(tab,e.deltaY>0?1:-1)
+      tab.wheelTime=now
+    }
     for(const i of tab.ids){
       const tile=el('button','pickTile')
       tile.type='button'
@@ -104,7 +152,9 @@ export function wardrobe(view,client){
       t.button.setAttribute('aria-selected',t===tab)
       t.button.tabIndex=t===tab?0:-1
       t.panel.hidden=t!==tab
+      if(t!==tab)t.counter.hidden=true
     }
+    paginate(tab)
     if(tab.close!==undefined)focusFace(tab.close)
   }
   bar.onkeydown=e=>{
@@ -142,6 +192,7 @@ export function wardrobe(view,client){
     for(const key of Object.keys(dyes))draft[key]=Math.floor(Math.random()*dyes[key][1].length)
     draft.fashion=Math.floor(Math.random()*fashions.length)
     draft.mood=Math.floor(Math.random()*moodIds.length)
+    paginate(current)
     refresh()
   }
   $('turnLeft').onclick=()=>pose.angle-=Math.PI/4
@@ -195,7 +246,7 @@ export function wardrobe(view,client){
     if(model.width!==w||model.height!==h){model.width=w;model.height=h}
     view.dress(draft,dt,$('avatar'),model,pose)
     const key=current.deps.map(k=>draft[k]).join('.')
-    const next=tiles.find(t=>t.tab===current&&t.key!==key)
+    const next=tiles.find(t=>t.tab===current&&!t.tile.hidden&&t.key!==key)
     if(next){
       view.thumbnail({...draft,...current.look(next.i),gear:[],holding:false,backpack:false},next.art,current.shot(next.i))
       next.key=key

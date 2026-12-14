@@ -48,36 +48,6 @@
     </form>
   </div>
 </section>
-<section id="wardrobe" hidden aria-labelledby="dressTitle">
-  <header>
-    <div class="reoBrand"><img src="public/reo.svg" alt=""><b>REO</b><span>Rara Earth Online</span></div>
-    <span id="dressMode" role="status"></span>
-  </header>
-  <div class="fitting">
-    <div class="runway">
-      <div class="stage">
-        <canvas id="model" aria-label="ตัวอย่างตัวละคร 3 มิติ ลากเพื่อหมุน"></canvas>
-      </div>
-      <div class="turntable">
-        <button id="turnLeft" aria-label="หมุนซ้าย" data-icon="rotate"></button>
-        <button id="detail" aria-pressed="false"></button>
-        <button id="turnRight" aria-label="หมุนขวา" data-icon="rotate"></button>
-      </div>
-    </div>
-    <form id="dressForm" novalidate>
-      <div class="dressHeading">
-        <h1 id="dressTitle">แต่งตัวละคร</h1>
-        <button type="button" id="shuffle" data-icon="dice">สุ่ม</button>
-        <button type="button" id="restore" data-icon="rotate" aria-label="คืนค่าเดิม" title="คืนค่าเดิม"></button>
-      </div>
-      <div class="dressRows">
-        <div><label for="dressName">ชื่อผู้เล่น</label><div class="nameBox"><input id="dressName" maxlength="14" autocomplete="off" spellcheck="false"><span id="nameLength"></span></div></div>
-        <div id="dressOptions"></div>
-      </div>
-      <button id="enterGame" type="submit">เข้าเกม <span data-icon="next"></span></button>
-    </form>
-  </div>
-</section>
 <main id="hud" hidden>
   <div id="labels"></div>
   <output id="zoomBadge" hidden></output>

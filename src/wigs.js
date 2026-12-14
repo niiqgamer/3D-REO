@@ -53,7 +53,16 @@ export function wig(t,id,shade,base,tip,helmet,studio){
   for(let i=0;i<pos.count;i++){
     let x=pos.getX(i)/10000,y=pos.getY(i)/10000,z=pos.getZ(i)/10000
     if(unit){x*=unit.scale;y=(y-unit.top)*unit.scale+.8272;z=z*unit.scale+unit.z}
-    pos.setXYZ(i,...fit(x,y,z,helmet))
+    const point=fit(x,y,z,helmet)
+    // The asymmetric front lock crosses the wider V02 eye on Wavy Bob.
+    if(levels===w001&&t.headFit){
+      const lock=T.MathUtils.smoothstep(x,.03,.21)*(1-T.MathUtils.smoothstep(x,.35,.75))
+      const cheek=T.MathUtils.smoothstep(z,.22,.52)*(1-T.MathUtils.smoothstep(y,.01,.39))
+      point[0]+=.154*lock*cheek
+      // V02's chin ring sits lower. Keep the curled ends below the eyes.
+      if(helmet)point[1]-=.17*(1-T.MathUtils.smoothstep(y,-.8,.04))
+    }
+    pos.setXYZ(i,...point)
     c.copy(root).lerp(mid,T.MathUtils.smoothstep(y,-.78,.23))
     c.lerp(shine,.38*T.MathUtils.smoothstep(y,.14,.8))
     colors.setXYZ(i,c.r,c.g,c.b)
