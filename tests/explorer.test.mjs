@@ -5,8 +5,10 @@ import {readFileSync} from 'node:fs'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {makeAvatar,animate} from '../src/avatar.js'
+import {dyeOf} from '../src/base-v02.js'
 import {starter} from '../src/catalog.js'
-import {firstMasterCut,masterCuts} from '../src/cuts.js'
+import {firstMasterCut,masterCuts,wigCuts} from '../src/cuts.js'
+import {wigNames} from '../src/wigs.js'
 import {finishes} from '../src/tailor.js'
 
 const budgets=[[15000,25000],[7000,12000],[3000,5000]]
@@ -67,7 +69,7 @@ test('exported explorers match the live modules, scale and bind skeleton at all 
 
 test('Master Base Body exports and outfit masks stay within budget and keep feet off arm joints',()=>{
   for(const [lod,[,limit]] of budgets.entries()){
-    const actor=makeAvatar({lod,baseOnly:true,gear:[]})
+    const actor=makeAvatar({lod,baseOnly:true,gear:[],body:'v01'})
     const data=readFileSync(new URL('../models/REO_Master_Base_V01_LOD'+lod+'.glb',import.meta.url))
     const json=JSON.parse(data.toString('utf8',20,20+data.readUInt32LE(12)))
     assert.deepEqual(json.animations.map(a=>a.name),clips)
@@ -86,7 +88,7 @@ test('Master Base Body exports and outfit masks stay within budget and keep feet
     }
     actor.dispose()
     for(let fashion=0;fashion<4;fashion++){
-      const dressed=makeAvatar({lod,fashion})
+      const dressed=makeAvatar({lod,fashion,body:'v01'})
       const parts=dressed.mesh.geometry.userData.modules
       assert.ok(parts.Master_Base_Body&&parts.Boot_L&&parts.Hair_Explorer_Purple_01)
       assert.equal(!!parts.Cargo_Pants,fashion<2)
@@ -161,10 +163,11 @@ test('master has empty hands with or without starter bonuses and keeps style and
   }
 })
 
-test('Master Hair 001–014 keep their modules, weights and field budgets across levels of detail',()=>{
+test('Master Hair 001–014 and Meshy wigs keep their modules, weights and field budgets across levels of detail',()=>{
   assert.equal(firstMasterCut,10)
   assert.equal(masterCuts.length,14)
-  for(const id of masterCuts.keys()){
+  assert.deepEqual(wigNames,wigCuts)
+  for(const id of [...masterCuts,...wigCuts].keys()){
     const haircut=firstMasterCut+id
     for(const level of [0,1,2,'studio']){
       const studio=level==='studio',lod=studio?0:level
@@ -189,4 +192,73 @@ test('Master Hair 001–014 keep their modules, weights and field budgets across
       actor.dispose()
     }
   }
+})
+
+test('Master Base Body V02 uses its own rig, stays within budget and dyes each fashion',()=>{
+  const sleeves=f=>f===0||f===2,trousers=f=>f===0||f===1
+  for(const [lod,[,limit]] of budgets.entries()){
+    const bare=makeAvatar({lod,baseOnly:true,gear:[],body:'v02'})
+    assert.equal(bare.dims.hipHeight,2.109)
+    assert.equal(bare.bones.head.userData.restY,.7)
+    const {position,skinIndex,skinWeight}=bare.mesh.geometry.attributes
+    for(let i=0;i<position.count;i++){
+      assert.ok(Math.abs(skinWeight.getX(i)+skinWeight.getY(i)-1)<1e-6)
+      if(position.getY(i)>.3)continue
+      for(let k=0;k<2;k++)if(skinWeight.getComponent(i,k)>0){
+        const bone=bare.mesh.skeleton.bones[skinIndex.getComponent(i,k)]
+        assert.match(bone.name,/^(foot|shin|Toe_)/)
+      }
+    }
+    bare.dispose()
+    for(let fashion=0;fashion<4;fashion++){
+      const dressed=makeAvatar({lod,fashion,body:'v02'})
+      const parts=dressed.mesh.geometry.userData.modules
+      // The V02 face is a drawn decal (face-paint.js), not modules in the body mesh.
+  assert.ok(parts.Master_Base_Body&&parts.Hair_Explorer_Purple_01&&!parts.Eye_L)
+      assert.ok(!parts.Cargo_Pants&&!parts.Training_Top&&!parts.OuterJacket)
+      assert.ok(dressed.triangles<=limit)
+      dressed.dispose()
+    }
+  }
+  for(let f=0;f<4;f++){
+    assert.equal(dyeOf('elbow1',f),sleeves(f)?'top':'skin')
+    assert.equal(dyeOf('shin-1',f),trousers(f)?'trousers':'skin')
+    assert.equal(dyeOf('Toe_L',f),'boots')
+  }
+})
+
+test('Master Base Body V02 walks and gathers on its shorter legs',()=>{
+  const actor=makeAvatar({fashion:0,body:'v02'})
+  for(const state of ['walk','run','gather','attack']){
+    for(let t=0;t<2;t+=.1)animate(actor,state,t,.1,(t%1))
+    const sk=actor.mesh.skeleton
+    sk.update()
+    assert.ok(sk.boneMatrices.every(Number.isFinite))
+    assert.ok(actor.bones.hip.position.y>actor.dims.ankle)
+  }
+  actor.dispose()
+})
+
+test('Master Base Body V02 refits haircuts to its cranium and keeps the communicator on the ear',async()=>{
+  const {hairFit}=await import('../src/base-v02.js')
+  const crown=hairFit(0,.515,0)
+  assert.ok(crown[1]>.515+.06&&crown[1]<.515+.12)
+  const [x,y,z]=hairFit(-.6,-.126,.065,'Ear_Communicator')
+  assert.ok(Math.abs(x+.6)<.01&&Math.abs(y+.126)<.03&&Math.abs(z-.065)<.03)
+  for(const haircut of [0,10,26,34]){
+    const actor=makeAvatar({fashion:0,haircut,body:'v02'})
+    assert.ok(actor.mesh.geometry.attributes.position.array.every(Number.isFinite))
+    actor.dispose()
+  }
+})
+
+test('the V02 face lists sixteen moods and game states choose among them',async()=>{
+  const {moods,moodIds}=await import('../src/face-paint.js')
+  assert.deepEqual(moodIds,['smile','grin','happy','cry','angry','sulk','ignore','eyeroll','determined','dazed','tired','sleepy','crazy','grumble','love','shock'])
+  for(const id of moodIds)assert.ok(moods[id].name&&moods[id].eye&&moods[id].brow&&moods[id].mouth,id)
+  // Without a document there is no canvas: the avatar keeps working and
+  // expression() accepts both game states and mood names.
+  const a=makeAvatar({body:'v02',eyeColor:3})
+  for(const value of ['smile','blink','focus','down','crazy','grumble'])a.expression(value)
+  a.dispose()
 })

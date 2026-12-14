@@ -32,7 +32,11 @@ function crop(t,base,shade,skin,fade){
   closed(g,n)
   colors.push(...colors.slice(0,n*3),...colors.slice(-n*3))
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  // A head fit lays the crop flat on the scalp instead of keeping its offset.
+  const fit=t.headFit
+  if(fit)t.headFit=(x,y,z)=>fit(x,y,z,'scalp')
   t.put(head,g)
+  t.headFit=fit
 }
 
 // All paths are in head space. The shade across each cross section and

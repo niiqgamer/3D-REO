@@ -2,6 +2,7 @@ import * as T from 'three'
 import {defaultZoom,cameraScale} from './zoom.js'
 import {landscape} from './scenery.js'
 import {makeAvatar,animate} from './avatar.js'
+import {moodIds} from './face-paint.js'
 import {fingers,side,sides} from './explorer-rig.js'
 import {environment} from './atmosphere.js'
 import {companion} from './droid-view.js'
@@ -116,7 +117,7 @@ export function createView(canvas){
       pulse=time
     }
   }
-  const outfitId=p=>[p.fashion,p.suit,p.skin,p.hairId,p.haircut,p.faceId,...p.gear].join(':')
+  const outfitId=p=>[p.fashion,p.suit,p.skin,p.hairId,p.haircut,p.faceId,p.eyeColor,...p.gear].join(':')
   function updatePortrait(p,dest){
     if(portrait===outfitId(p))return
     portrait=outfitId(p)
@@ -149,13 +150,63 @@ export function createView(canvas){
     c.drawImage(canvas,0,canvas.height-h*scale,w*scale,h*scale,0,0,w,h)
     renderer.setViewport(0,0,sw,sh)
   }
+  // A head-and-shoulders shot of a look, for the haircut picker. Builds the
+  // avatar at LOD1 in bind pose beside the hidden fitting-room preview.
+  // A still for a picker tile. shot.body frames the whole figure; otherwise
+  // the head, turned by shot.turn, showing shot.mood on the V02 face.
+  function thumbnail(p,dest,shot={}){
+    const a=makeAvatar({...p,lod:shot.body?0:1})
+    if(shot.mood)a.mood=shot.mood
+    animate(a,options.pose,0,0,0)
+    const shown=preview?.group.visible
+    if(preview)preview.group.visible=false
+    studio.add(a.group)
+    studioShade.visible=false
+    a.group.rotation.y=shot.turn??.3
+    a.group.updateMatrixWorld(true)
+    const head=a.bones.head.getWorldPosition(new T.Vector3())
+    const dpr=renderer.getPixelRatio(),size=Math.min(dest.width,canvas.width,canvas.height)
+    renderer.setViewport(0,0,size/dpr,size/dpr)
+    if(shot.body){
+      fit(studioCam,1,1,6.3)
+      look(studioCam,0,2.75,0,0,.08)
+    }else{
+      fit(studioCam,1,1,shot.size??1.95)
+      look(studioCam,0,head.y+(shot.lift??.1),0,0,.06)
+    }
+    renderer.render(studio,studioCam)
+    const c=dest.getContext('2d')
+    c.clearRect(0,0,dest.width,dest.height)
+    c.drawImage(canvas,0,canvas.height-size,size,size,0,0,dest.width,dest.height)
+    renderer.setViewport(0,0,sw,sh)
+    studioShade.visible=true
+    studio.remove(a.group)
+    a.dispose()
+    if(preview)preview.group.visible=shown
+  }
   function dress(p,dt,avatar,dest,pose){
     time+=dt
     updatePortrait(p,avatar)
+    preview.mood=moodIds[p.mood]??'smile'
     showStudio(dt,dest,pose)
   }
   // Render just the sleeve and hand ranges of the current studio avatar. Cache
   // each grip on its canvas until the outfit changes or a new tablet opens.
+  // Highest point of the posed hand above the wrist, from the vertices bound
+  // to the hand and finger bones. V02 hands are longer than V01's, so the
+  // frame follows the hand instead of a fixed height.
+  function handTop(mesh,s,wrist){
+    const g=mesh.geometry,pos=g.attributes.position,index=g.attributes.skinIndex,weight=g.attributes.skinWeight
+    const id=side(s),own=new RegExp('^(hand'+s+'|grip'+s+'|(Index|Middle|Ring|Little|Thumb)_'+id+'(_Tip)?)$')
+    const names=mesh.skeleton.bones.map(b=>b.name),v=new T.Vector3()
+    let top=-Infinity
+    for(let i=0;i<pos.count;i++){
+      if(!own.test(names[weight.getX(i)>=weight.getY(i)?index.getX(i):index.getY(i)]))continue
+      mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld)
+      top=Math.max(top,v.y)
+    }
+    return top===-Infinity?wrist.y+.234:top
+  }
   function showHands(){
     const {mesh,bones,group}=preview
     const geo=mesh.geometry,parts=geo.userData.modules
@@ -180,12 +231,21 @@ export function createView(canvas){
       turn('grip'+s,0,0,-s*1.12)
       for(const f of fingers)turn(f+'_'+id+'_Tip',0,0,-s*.61)
       turn('Thumb_'+id,-.05,0,-s*.09)
+      group.updateMatrixWorld(true)
       const wrist=bones['hand'+s].getWorldPosition(vector)
       const w=dest.width,h=dest.height,dpr=renderer.getPixelRatio()
       const scale=Math.min(1,canvas.width/w,canvas.height/h)
       renderer.setViewport(0,0,w*scale/dpr,h*scale/dpr)
-      fit(studioCam,w,h,1.56)
-      look(studioCam,wrist.x-s*.244,wrist.y-.36,wrist.z,0,0)
+      // From 1.14 below the wrist to 0.19 above the fingertips: on V01 this
+      // is the original 1.56-unit frame centred 0.36 below the wrist.
+      const bottom=wrist.y-1.14,top=handTop(mesh,s,wrist)+.19
+      // The edge toward the tablet stays 0.293 past the wrist, so the hand
+      // overlaps the tablet frame the same way at any frame size.
+      const size=top-bottom
+      fit(studioCam,w,h,size)
+      look(studioCam,wrist.x+s*(.293-size*w/h/2),(top+bottom)/2,wrist.z,0,0)
+      const face=group.getObjectByName('Face_Decal')
+      if(face)face.visible=false
       geo.setDrawRange(first.start,last.start+last.count-first.start)
       studioShade.visible=false
       renderer.render(studio,studioCam)
@@ -194,6 +254,7 @@ export function createView(canvas){
       ctx.drawImage(canvas,0,canvas.height-h*scale,w*scale,h*scale,0,0,w,h)
       dest.dataset.outfit=portrait
       geo.setDrawRange(0,Infinity)
+      if(face)face.visible=true
       studioShade.visible=true
       group.rotation.y=yaw
       for(const [rotation,old] of rotations)rotation.copy(old)
@@ -364,5 +425,5 @@ export function createView(canvas){
     ray.setFromCamera({x:2*x/sw-1,y:1-2*y/sh},camera)
     return !!ray.intersectObject(camp.children[0]).length
   }
-  return {onTent,draw,dress,options,resize,place,unproject,markerAt,effect,actors,companions,renderer}
+  return {onTent,draw,dress,thumbnail,options,resize,place,unproject,markerAt,effect,actors,companions,renderer}
 }

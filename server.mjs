@@ -9,7 +9,7 @@ import {createGame,savePlayer,idleSteps,idleText,fittingRoom} from './src/game.j
 
 const port=Number(process.env.PORT||3030),host=process.env.HOST||'127.0.0.1'
 const db=openWorld(),game=createGame(db.data),sessions=new Map()
-const types={png:'image/png',html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',woff2:'font/woff2',svg:'image/svg+xml',txt:'text/plain'}
+const types={png:'image/png',webp:'image/webp',html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',woff2:'font/woff2',svg:'image/svg+xml',txt:'text/plain'}
 const http=createServer((req,res)=>{
   const path=req.url.split('?')[0]
   const file=path==='/'||path==='/index.html'?'index.html':/^\/public\/[a-zA-Z0-9.-]+$/.test(path)?path.slice(1):''

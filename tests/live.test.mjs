@@ -123,13 +123,13 @@ test('two clients see movement, loot, chat, disconnect and restored progress',as
     await delay(160)
     assert.equal(room.players.size,0)
     assert.equal(b.players.size,1)
-    return {cmd:'job',id:1,name:'ลูน่า',suit:3,haircut:8,hairId:1,faceId:5,skin:2,xp:999,gear:[]}
+    return {cmd:'job',id:1,name:'ลูน่า',suit:3,haircut:9,hairId:1,faceId:5,skin:2,xp:999,gear:[]}
   })
   await waitFor(()=>b.players.has(dressed.id))
   assert.equal(dressed.id,a.id)
   const actual=b.players.get(dressed.id)
   assert.equal(actual.name,'ลูน่า')
-  assert.deepEqual([actual.suit,actual.haircut,actual.hairId,actual.faceId,actual.skin],[3,8,1,5,2])
+  assert.deepEqual([actual.suit,actual.haircut,actual.hairId,actual.faceId,actual.skin],[3,9,1,5,2])
   assert.equal(actual.job,0)
   assert.equal(actual.xp,12)
   assert.deepEqual(actual.gear,p.gear)

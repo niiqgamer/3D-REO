@@ -41,15 +41,16 @@ test('slot rules and job-specific loadouts survive switching and disposal',()=>{
 })
 test('all cuts and faces, validated appearance fields and camp exit on movement',()=>{
   const g=createGame(),p=g.add(1)
-  assert.equal(cuts.length,24);assert.equal(faces.length,10)
+  assert.equal(cuts.length,36);assert.equal(faces.length,10)
   for(let i=0;i<cuts.length;i++){
-    const faceId=i%faces.length
+    const faceId=i%faces.length,before=p.haircut
     g.input(p,{cmd:'look',haircut:i,faceId})
-    assert.deepEqual([p.haircut,p.faceId],[i,faceId])
+    // Retired cuts (Tide, Breeze, Curtains, Cloud) are refused.
+    assert.deepEqual([p.haircut,p.faceId],[[5,8,13,22].includes(i)?before:i,faceId])
   }
-  for(const haircut of [-1,24,11.5,'12']){
+  for(const haircut of [-1,36,11.5,'12']){
     g.input(p,{cmd:'look',haircut,faceId:10})
-    assert.deepEqual([p.haircut,p.faceId],[23,3])
+    assert.deepEqual([p.haircut,p.faceId],[35,5])
   }
   g.input(p,{cmd:'sit'});g.step(.05)
   assert.ok(p.sit)
@@ -125,4 +126,43 @@ test('every defeat pays level × 1–2 Bytes, or level × 3–5 for elites',()=>
     assert.equal(paid[0].total,p.bytes)
     assert.equal(paid[0].privateTo,p.id)
   }
+})
+
+test('retired haircuts leave the menus and fifteen hair colours are accepted',async()=>{
+  const {retiredCuts,cutChoices,cuts,hairColors}=await import('../src/cuts.js')
+  const {fittingRoom}=await import('../src/game.js')
+  assert.deepEqual([...retiredCuts].map(i=>cuts[i]),['Tide','Breeze','Curtains','Cloud'])
+  assert.equal(cutChoices.length,cuts.length-4)
+  assert.equal(hairColors,15)
+  assert.equal(fittingRoom({haircut:13}).haircut,0)
+  assert.equal(fittingRoom({haircut:12,hairId:11}).hairId,11)
+})
+
+test('eye colour is its own saved look field and is checked like the others',async()=>{
+  const {eyePalette,eyeColors}=await import('../src/cuts.js')
+  const g=createGame()
+  const p=g.add(1)
+  assert.equal(p.eyeColor,0)
+  g.input(p,{cmd:'look',eyeColor:4})
+  assert.equal(p.eyeColor,4)
+  g.input(p,{cmd:'look',eyeColor:eyeColors})
+  assert.equal(p.eyeColor,4)
+  g.input(p,{cmd:'look',eyeColor:-1})
+  assert.equal(p.eyeColor,4)
+  assert.equal(savePlayer(p).eyeColor,4)
+  assert.equal(eyeColors,15)
+  assert.ok(eyePalette.every(([hex])=>/^#[0-9a-f]{6}$/.test(hex)))
+})
+
+test('seven skin tones and seven suit colours are accepted, the first suit is cream and orange',async()=>{
+  const {skins,skinOrder,outfits,outfitNames}=await import('../src/cuts.js')
+  assert.equal(skins.length,7)
+  assert.deepEqual([...skinOrder].sort(),[0,1,2,3,4,5,6])
+  assert.equal(outfits.length,7)
+  assert.equal(outfitNames[0],'ครีมส้ม')
+  const g=createGame(),p=g.add(1)
+  g.input(p,{cmd:'look',skin:6,suit:6})
+  assert.equal(p.skin,6);assert.equal(p.suit,6)
+  g.input(p,{cmd:'look',skin:7,suit:7})
+  assert.equal(p.skin,6);assert.equal(p.suit,6)
 })

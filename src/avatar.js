@@ -5,19 +5,19 @@ import {starter,strike,attackContact} from './catalog.js'
 import {face,features} from './face.js'
 import {baseBody} from './base-body.js'
 import {hair} from './explorer-hair.js'
-import {firstMasterCut} from './cuts.js'
+import {firstMasterCut,hairPalette,outfits,skins} from './cuts.js'
 import {arms,belt,jacket,legs,trainingTop} from './explorer-outfit.js'
 import {tailor,fieldMaterial,cyan as blue} from './tailor.js'
-import {skeleton,side,sides,fingers,headHeight,headScale,hipHeight,ankle,thighLength,shinLength} from './explorer-rig.js'
+import {skeleton,masterFace,side,sides,fingers} from './explorer-rig.js'
+import {baseBodyV02,v02Profile,faceSurface,hairFit} from './base-v02.js'
+import {faceDecal,faceTexture,framePositions,moods} from './face-paint.js'
 
-export const outfits=[
-  ['#e9d9ca','#9376ac','#e47c5a','#f2b744'],
-  ['#58c5db','#33749b','#abedea','#ff916c'],
-  ['#9c83e7','#635290','#d8c0ff','#ffd97e'],
-  ['#f6bc4e','#cc7138','#ffe199','#6cdbdf']
-]
-export const skins=['#edaf90','#b97453','#754337','#ffd2ac']
-export const hairs=[['#523461','#6e4a85','#9f70c1'],['#222741','#353958','#534c77'],['#b16836','#f69649','#ffd073']]
+// Which sculpt the fashion avatars use: 'v02' is the stylized Meshy body with
+// its own rig, 'v01' the earlier body fitted onto the Explorer rig.
+export const masterBody='v02'
+
+export {outfits,skins}
+export const hairs=hairPalette.map(([shade,base,tip])=>[shade,base,tip])
 const navy='#51465d',mid='#78618d'
 function accessories(actor,has){
   const b=actor.bones
@@ -25,7 +25,7 @@ function accessories(actor,has){
   const mount=(parent,g,c,x,y,z,opacity)=>{
     const piece=new T.Mesh(g,new T.MeshStandardMaterial({color:c,transparent:true,opacity,roughness:.29,depthWrite:false}))
     piece.position.set(x,y,z)
-    if(parent===b.head){piece.scale.setScalar(headScale);piece.position.multiplyScalar(headScale)}
+    if(parent===b.head){const hs=actor.dims.headScale;piece.scale.setScalar(hs);piece.position.multiplyScalar(hs)}
     parent.add(piece)
     parts.push(piece)
     return piece
@@ -53,16 +53,20 @@ function fieldTablet(t){
 }
 
 const cache=new Map()
-export function makeAvatar({suit=0,skin=0,hairId=0,haircut=0,faceId=0,lite=false,lod=lite?2:0,gear=starter,holding=false,backpack=true,studio=false,fashion,baseOnly=false}={}){
+export function makeAvatar({suit=0,skin=0,hairId=0,haircut=0,faceId=0,lite=false,lod=lite?2:0,gear=starter,holding=false,backpack=true,studio=false,fashion,baseOnly=false,body=masterBody,eyeColor=0}={}){
   const has=id=>gear.includes(id)
   const detailedHair=studio&&lod===0&&haircut>=firstMasterCut
-  const rig=skeleton(), key=[fashion,baseOnly,suit,skin,hairId,haircut,faceId,lod,holding,backpack,detailedHair,...gear].join('.')
+  const master=baseOnly||fashion!==undefined
+  const v02=master&&body==='v02'
+  const rig=skeleton(v02?v02Profile:master?masterFace:undefined), key=[body,fashion,baseOnly,suit,skin,hairId,haircut,faceId,lod,holding,backpack,detailedHair,...gear].join('.')
   if(!cache.has(key)){
     const t=tailor(rig,lod)
-    const master=baseOnly||fashion!==undefined
     const sleeveless=fashion===1||fashion===3
     const shorts=fashion===2||fashion===3
-    if(master){
+    if(v02){
+      // The face is a drawn decal added after the mesh (see face-paint.js).
+      baseBodyV02(t,skins[skin],outfits[suit],fashion??0,baseOnly)
+    }else if(master){
       const covered=new Set()
       if(!baseOnly){
         if(!sleeveless)for(const zone of ['trunk','arm','hand'])covered.add(zone)
@@ -72,14 +76,20 @@ export function makeAvatar({suit=0,skin=0,hairId=0,haircut=0,faceId=0,lite=false
       baseBody(t,skins[skin],baseOnly?'#ee91b9':outfits[suit][0],covered)
       features(t,skins[skin],faceId)
     }else face(t,skins[skin],faceId)
+    // Haircuts and headgear are modelled on the Explorer skull; V02 refits them.
+    t.headFit=v02?(x,y,z,part)=>hairFit(x,y,z,part,lod):null
     if(!baseOnly)hair(t,hairs[hairId],outfits[suit][3],has,haircut,skins[skin],detailedHair)
+    t.headFit=null
     const palette=has(4)?outfits[suit]:[mid,navy,outfits[suit][2],outfits[suit][3]]
-    if(!baseOnly){
+    // The V01 garments are cut for the Explorer rig; V02 wears its dyed bodysuit.
+    if(!baseOnly&&!v02){
       if(sleeveless)trainingTop(t,outfits[suit])
       else jacket(t,skins[skin],palette,has,backpack)
       if(fashion!==3)belt(t,palette[3])
       if(!sleeveless)arms(t,skins[skin],palette,has)
-      legs(t,palette,has,[mid,'#316784','#695494','#a8583d'][suit],shorts)
+      legs(t,palette,has,[mid,'#316784','#695494','#a8583d'][suit]??outfits[suit][1],shorts)
+    }
+    if(!baseOnly){
       if(holding)fieldTablet(t)
       else mineralKit(t,has)
     }
@@ -94,7 +104,7 @@ export function makeAvatar({suit=0,skin=0,hairId=0,haircut=0,faceId=0,lite=false
   }
   const g=cache.get(key)
   g.userData.users=(g.userData.users||0)+1
-  const mat=fieldMaterial()
+  const mat=fieldMaterial(g.userData.bodyMap)
   const mesh=new T.SkinnedMesh(g,mat)
   mesh.add(rig.root)
   const sk=new T.Skeleton(rig.bones)
@@ -103,8 +113,38 @@ export function makeAvatar({suit=0,skin=0,hairId=0,haircut=0,faceId=0,lite=false
   mesh.castShadow=true
   const group=new T.Group()
   group.add(mesh)
-  const api={mode:strike({gear}),group,mesh,bones:rig.byName,triangles:g.index.count/3,
+  // V02 draws its face on a decal on the head bone, so the mood can change
+  // the whole face. Game states map onto moods; api.mood is the idle one.
+  let painted=null
+  if(v02){
+    const look={face:faceId,eyeColor,skin:skins[skin],mood:'smile',closed:false},pos=framePositions(rig)
+    const map=faceTexture(look,pos)
+    if(map){
+      const material=new T.MeshStandardMaterial({map,roughness:1,transparent:true,depthWrite:false,
+        polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})
+      const decal=new T.Mesh(faceDecal(rig,Math.min(lod,2),faceSurface(lod)),material)
+      decal.name='Face_Decal'
+      decal.renderOrder=1
+      rig.byName.head.add(decal)
+      painted={look,pos,material,decal}
+    }
+  }
+  const api={mode:strike({gear}),group,mesh,bones:rig.byName,dims:rig.dims,triangles:g.index.count/3,
+    mood:'smile',
     expression(value){
+      if(painted){
+        // 'smile' and 'blink' are the idle face: the actor's own mood.
+        const idle=moods[api.mood]?api.mood:'smile'
+        const mood=value==='focus'?'determined':value==='down'?'dazed':value==='smile'||value==='blink'?idle:moods[value]?value:idle
+        const closed=value==='blink'
+        // Talking moods cycle mouth shapes in an uneven rhythm.
+        const frame=moods[mood].talk?[0,1,2,1,0,2,2,1,0,1][Math.floor(performance.now()/140)%10]:0
+        if(mood!==painted.look.mood||closed!==painted.look.closed||frame!==painted.look.frame){
+          painted.look={...painted.look,mood,closed,frame}
+          painted.material.map=faceTexture(painted.look,painted.pos)
+        }
+        return
+      }
       const closed=value==='blink'||value==='down'
       for(const s of sides){
         const id=side(s)
@@ -116,6 +156,7 @@ export function makeAvatar({suit=0,skin=0,hairId=0,haircut=0,faceId=0,lite=false
       rig.byName.Smile.rotation.z=value==='down'?Math.PI:0
     },
     dispose(){
+      painted?.material.dispose()
       api.trace?.material.dispose()
       api.reader?.dispose()
       api.camp?.removeFromParent()
@@ -133,13 +174,13 @@ export function makeAvatar({suit=0,skin=0,hairId=0,haircut=0,faceId=0,lite=false
 
 const mix=T.MathUtils.lerp
 const sin=Math.sin
-function gatherPose(u,set,b,f){
+function gatherPose(u,set,b,f,legs=1){
   const ease=(a,z)=>T.MathUtils.smoothstep(u,a,z)
   const crouch=ease(0,.39)-ease(.68,1)
   const reach=ease(.14,.52)-ease(.57,.87)
   const grip=ease(.46,.58)-ease(.84,1)
   const tilt=.91*crouch+.3*reach
-  b.hip.position.y=mix(b.hip.position.y,hipHeight-.002-1.36*crouch-.28*reach,f)
+  b.hip.position.y=mix(b.hip.position.y,b.hip.userData.restY-.002-(1.36*crouch+.28*reach)*legs,f)
   b.hip.position.z=mix(b.hip.position.z,-.31*crouch+.13*reach,f)
   set('hip')
   set('chest',tilt,.19*crouch,.16*reach)
@@ -156,6 +197,9 @@ function gatherPose(u,set,b,f){
   return crouch
 }
 export function animate(actor,state,t,dt,progress=0){
+  const {hipHeight,thighLength,shinLength,ankle}=actor.dims
+  // Crouches and bobs were tuned on the Explorer legs; shorter legs scale them.
+  const legs=(thighLength+shinLength)/2.408
   if(actor.aura)actor.aura.rotation.z=t
   if(state==='a'){
     actor.mesh.skeleton.pose()
@@ -184,8 +228,8 @@ export function animate(actor,state,t,dt,progress=0){
   // Allow clearance for the boot heels through a fall and for the pack at rest.
   const fall=1.52*collapse,lower=fall-.27*collapse
   const fallen=thighLength*Math.cos(fall)+(shinLength+ankle)*Math.cos(lower)+.318*sin(lower)
-  const base=sit?.304:die?fallen:move?hipHeight-.31+bob:hipHeight-.002
-  const stepPhase=!timed?0:gather?gatherPose(progress,set,b,f):combo?comboPose(actor.punchStep,progress,set,b,f)
+  const base=sit?.304:die?fallen:move?hipHeight-(.31-bob)*legs:hipHeight-.002
+  const stepPhase=!timed?0:gather?gatherPose(progress,set,b,f,legs):combo?comboPose(actor.punchStep,progress,set,b,f)
     :actor.mode==='scan'?readerPose(progress,set,b,f):bladePose(actor.mode,progress,set,b,f)
   const lunge=stepPhase*(gather?.35:combo?(actor.punchStep?.36:.57):actor.mode==='scan'?.32:1)
   if(!timed){
@@ -196,7 +240,7 @@ export function animate(actor,state,t,dt,progress=0){
     set('head',reading?.441:sit?-.135:hit?-.218:move?-.117:-.041-(actor.tilt??0)+breath*.025+collapse*.28,
       swing*-.66+(move?.095*wave:sin(t*.89)*.083),move?0:sin(t*1.1)*.041)
   }
-  b.head.position.y=mix(b.head.position.y,headHeight+breath*.01,f)
+  b.head.position.y=mix(b.head.position.y,b.head.userData.restY+breath*.01,f)
   for(const s of sides){
     const tleg=(phase+(s<0?.5:0))%1
     const flight=Math.max(0,(tleg-stance)/(1-stance))

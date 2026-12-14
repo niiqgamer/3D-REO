@@ -5,7 +5,7 @@ import {chatDock} from './hud.js'
 import {tablet} from './tablet.js'
 import {swipe} from './swipe.js'
 import {outfits,skins,hairs} from './avatar.js'
-import {cuts,faces,fashions} from './cuts.js'
+import {cuts,fashions,retiredCuts,eyePalette,skinOrder} from './cuts.js'
 import {jobs,catalog} from './catalog.js'
 import {dist,portals} from './world.js'
 import {map} from './map.js'
@@ -86,18 +86,19 @@ export function panels(view,client,self,notice,sound,audio){
   }
   function style(){
     const p=self()
-    const colors=(key,list)=>list.map((c,i)=>`<button class="swatch ${p[key]===i?'current':''}" data-field="${key}" data-choice="${i}" style="background:${c}" aria-label="${key} ${i+1}"></button>`).join('')
+    const colors=(key,list,order=list.map((_,i)=>i))=>order.map(i=>`<button class="swatch ${p[key]===i?'current':''}" data-field="${key}" data-choice="${i}" style="background:${list[i]}" aria-label="${key} ${i+1}"></button>`).join('')
     $('appearance').innerHTML=`<div class="col">
       <div class="row"><input id="name" maxlength="14" aria-label="ชื่อผู้เล่น"><button id="rename" class="main">ตั้งชื่อ</button></div>
-      <div class="line">สีชุด<div class="row">${colors('suit',outfits.map(c=>c[0]))}</div></div>
+      <div class="line">สีชุด<div class="row">${colors('suit',outfits.map(([a,b,c])=>'linear-gradient(135deg,'+a+' 52%,'+b+' 52%,'+b+' 78%,'+c+' 78%)'))}</div></div>
       <div class="line">สีผม<div class="row">${colors('hairId',hairs.map(c=>c[1]))}</div></div>
-      <div class="line">สีผิว<div class="row">${colors('skin',skins)}</div></div>
-      ${[['haircut','ทรงผม',cuts],['faceId','ใบหน้า',faces],['fashion','แฟชั่น',fashions],['job','อาชีพ',jobs]].map(([key,label,options])=>`<div class="line picker"><label for="${key}">${label}</label><div>
+      <div class="line">สีผิว<div class="row">${colors('skin',skins,skinOrder)}</div></div>
+      <div class="line">สีตา<div class="row">${colors('eyeColor',eyePalette.map(([hex])=>hex))}</div></div>
+      ${[['haircut','ทรงผม',cuts],['fashion','แฟชั่น',fashions],['job','อาชีพ',jobs]].map(([key,label,options])=>`<div class="line picker"><label for="${key}">${label}</label><div>
         <button aria-label="${label}ก่อนหน้า" data-step="-1">${icon("back")}</button>
-        <select id="${key}">${options.map((name,i)=>'<option value="'+i+'" '+(i===p[key]?'selected':'')+'>'+(key==='job'?'':String(i+1).padStart(2,'0')+' · ')+name+'</option>').join('')}</select>
+        <select id="${key}">${options.map((name,i)=>key==='haircut'&&retiredCuts.has(i)?'':'<option value="'+i+'" '+(i===p[key]?'selected':'')+'>'+(key==='job'?'':String(i+1).padStart(2,'0')+' · ')+name+'</option>').join('')}</select>
         <button aria-label="${label}ถัดไป" data-step="1">${icon("next")}</button></div></div>`).join('')}
       <button class="main hot" id="done">กลับสู่เกม</button></div>`
-    for(const key of ['haircut','faceId','fashion','job']){
+    for(const key of ['haircut','fashion','job']){
       const sel=$(key)
       sel.onchange=()=>send(key==='job'?{cmd:key,id:+sel.value}:{cmd:'look',[key]:+sel.value})
       for(const button of sel.parentNode.querySelectorAll('button'))button.onclick=()=>{

@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {firstMasterCut,sculptCut} from './cuts.js'
+import {wig} from './wigs.js'
+import {firstMasterCut,firstWigCut,sculptCut} from './cuts.js'
 import {masterHair} from './master-hair.js'
 import {sides} from './explorer-rig.js'
 import {cyan as blue} from './tailor.js'
@@ -9,7 +10,8 @@ const cream='#f1e5d7',navy='#51465d',lightMetal='#bbb0bc'
 export function hair(t,[shade,base,tip],gold,has,haircut,skin,studio){
   const {module,ball,band,tuft,patch,put}=t,b='head'
   module(haircut?'Hair_'+haircut:'Hair_Explorer_Purple_01',1)
-  if(haircut>=firstMasterCut)masterHair(t,haircut-firstMasterCut+1,shade,base,tip,skin,has(0),studio)
+  if(haircut>=firstWigCut)wig(t,haircut-firstWigCut,shade,base,tip,has(0),studio)
+  else if(haircut>=firstMasterCut)masterHair(t,haircut-firstMasterCut+1,shade,base,tip,skin,has(0),studio)
   else{
     ball(b,shade,0,.042,-.204,.581,.532,.486,null,22,14)
     ball(b,base,0,.312,-.112,.598,.384,.565,null,20,12)

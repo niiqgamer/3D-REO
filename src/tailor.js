@@ -14,9 +14,25 @@ function lookup(values){
 }
 const roughMap=lookup(roughness.map(v=>[0,Math.round(v*255),0,255]))
 const glowMap=lookup(roughness.map((_,i)=>i===4?[32,82,87,255]:[0,0,0,255]))
-export function fieldMaterial(){
+// Normal maps baked from the full Meshy sculpt by tools/base-body.py, one per
+// body level. Only the base body has real coordinates in uv1; every other part
+// samples the flat strip past the packed islands.
+export const flatUv=[.99,.99]
+const normalMaps=new Map()
+function bodyNormal(level){
+  if(typeof document==='undefined')return null
+  if(!normalMaps.has(level)){
+    const map=new T.TextureLoader().load('public/body-normal-'+level+'.webp')
+    map.channel=1
+    map.anisotropy=4
+    normalMaps.set(level,map)
+  }
+  return normalMaps.get(level)
+}
+export function fieldMaterial(bodyMap){
+  const normalMap=bodyMap===undefined?null:bodyNormal(bodyMap)
   return new T.MeshStandardMaterial({vertexColors:true,roughness:1,roughnessMap:roughMap,
-    emissive:0xffffff,emissiveMap:glowMap})
+    emissive:0xffffff,emissiveMap:glowMap,normalMap})
 }
 
 // Split the end cap normals from the side walls at the rim.
@@ -96,7 +112,7 @@ function reduceRings(rows,target){
 }
 
 export function tailor(rig,lod){
-  const p=[],normal=[],uv=[],color=[],index=[],si=[],sw=[],parts={}
+  const p=[],normal=[],uv=[],uv1=[],color=[],index=[],si=[],sw=[],parts={}
   let part,finishId
   const module=(name,finish=0)=>{part=name;finishId=finish}
   const detail=(a,b,c)=>[a,b,c][lod]
@@ -108,15 +124,25 @@ export function tailor(rig,lod){
     if(col)tint(g,col,ao)
     if(rot)g.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(...rot,'YXZ')))
     g.translate(x,y,z)
-    if(bone==='head'||bone.startsWith('Gaze_')||bone.startsWith('Brow_')||bone==='Smile')g.scale(headScale,headScale,headScale)
+    // Head pieces scale with the body's head; blends still see the default
+    // head units so haircut drapes keep their thresholds.
+    const onHead=bone==='head'||bone.startsWith('Gaze_')||bone.startsWith('Brow_')||bone==='Smile'
+    const hs=rig.dims?.headScale??headScale,unit=onHead?headScale/hs:1
     const a=g.attributes
+    // Blends read the authored shape; a head fit then reshapes it for the body.
+    const authored=api.headFit&&bone==='head'?a.position.clone():null
+    if(authored)for(let i=0;i<a.position.count;i++)a.position.setXYZ(i,...api.headFit(a.position.getX(i),a.position.getY(i),a.position.getZ(i),part))
+    if(onHead)g.scale(hs,hs,hs)
+    const src=authored?{getX:i=>authored.getX(i)*hs,getY:i=>authored.getY(i)*hs,getZ:i=>authored.getZ(i)*hs}:a.position
     for(let i=0;i<a.position.count;i++){
-      const y=a.position.getY(i)
-      const [first,second,w]=typeof blend==='function'?blend(a.position.getX(i),y,i)
-        :[bone,blend?.[0],blend?blend[1](y,a.position.getZ(i)):0]
+      const y=src.getY(i)
+      const [first,second,w]=typeof blend==='function'?blend(src.getX(i)*unit,y*unit,i)
+        :[bone,blend?.[0],blend?blend[1](y*unit,src.getZ(i)*unit):0]
       si.push(rig.byName[first].userData.index,w?rig.byName[second].userData.index:0,0,0)
       sw.push(1-w,w,0,0)
       uv.push((finish+.5)/finishes.length,.5)
+      if(a.uv1)uv1.push(a.uv1.getX(i),a.uv1.getY(i))
+      else uv1.push(...flatUv)
     }
     g.applyMatrix4(b.matrixWorld)
     const start=index.length
@@ -178,13 +204,15 @@ export function tailor(rig,lod){
       for(let j=0;j<3;j++)color[i+j]*=shade
     }
     const g=new T.BufferGeometry()
-    for(const [name,values,size] of [['position',p,3],['normal',normal,3],['color',color,3],['uv',uv,2],['skinWeight',sw,4]]){
+    for(const [name,values,size] of [['position',p,3],['normal',normal,3],['color',color,3],['uv',uv,2],['uv1',uv1,2],['skinWeight',sw,4]]){
       g.setAttribute(name,new T.Float32BufferAttribute(values,size))
     }
     g.setAttribute('skinIndex',new T.Uint16BufferAttribute(si,4))
     g.setIndex(index)
     g.userData.modules=parts
+    if(api.bodyMap!==undefined)g.userData.bodyMap=api.bodyMap
     return g
   }
-  return {lite,lod,count,detail,module,put,ball,band,patch,tuft,finish}
+  const api={lite,lod,count,detail,module,put,ball,band,patch,tuft,finish}
+  return api
 }

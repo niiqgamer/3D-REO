@@ -1,14 +1,15 @@
 // Tablet screens scroll like a real tablet: drag the page up or down with a finger, pen or mouse,
 // let go and it glides to a stop. There is no scrollbar, only a thin indicator while the page moves.
-// The wheel and keyboard keep the browser's own scrolling.
+// The wheel and keyboard keep the browser's own scrolling. Other screens (the character
+// creator's picture grids) pass their own panes and when the engine is active.
 
-const panes='#readout,#appPage'
+const tabletPanes='#readout,#appPage'
 const skip='input,textarea,select,[contenteditable],[data-noswipe]'
 const threshold=8
 const friction=.0032   // velocity lost per millisecond, as a fraction (about 2.7% per frame at 120 Hz)
 const minSpeed=.02     // px per ms where a glide stops
 
-export function swipe(root){
+export function swipe(root,{panes=tabletPanes,active=()=>root.classList.contains('tablet')}={}){
   let grab=null,glide=0,ignore=0
   const bars=new WeakMap()
 
@@ -54,7 +55,7 @@ export function swipe(root){
   root.addEventListener('wheel',stop,{passive:true})
   root.addEventListener('pointerdown',e=>{
     stop()
-    if(grab||e.button!==0||!root.classList.contains('tablet'))return
+    if(grab||e.button!==0||!active())return
     const pane=e.target.closest(panes)
     if(!pane||e.target.closest(skip))return
     grab={pane,id:e.pointerId,x:e.clientX,y:e.clientY,top:pane.scrollTop,moving:false,trail:[[e.timeStamp,e.clientY]]}

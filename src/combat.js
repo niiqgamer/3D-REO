@@ -1,7 +1,6 @@
 import * as T from 'three'
 import {attackContact,punchContacts} from './catalog.js'
 import {loft} from './forms.js'
-import {hipHeight} from './explorer-rig.js'
 const gold='#f5ae51',navy='#413754',milk='#ffecca',cyan='#81faff'
 // Faceted fantasy equipment in the avatar's local hand frames.
 export function mineralKit(t,has){
@@ -42,7 +41,7 @@ export function bladePose(mode,u,set,b,f){
   const lean=-.1*load+.38*reach+.53*finish
   const shift=-.14*load+(slash?.38:.58)*reach+.44*finish
   const step=smooth(.14,contact)-smooth(.64,1)
-  const height=hipHeight-.01-.09*load-.24*drive-.1*finish-.1*step
+  const height=b.hip.userData.restY-.01-.09*load-.24*drive-.1*finish-.1*step
   b.hip.position.z=T.MathUtils.lerp(b.hip.position.z,shift,f)
   b.hip.position.y=T.MathUtils.lerp(b.hip.position.y,height,f)
   set('hip')
@@ -76,7 +75,7 @@ export function readerPose(u,set,b,f){
   const step=smooth(.02,fire)-smooth(.68,1)
   const yaw=.32*reach-.13*lift
   b.hip.position.z=T.MathUtils.lerp(b.hip.position.z,.12*reach-.04*kick,f)
-  b.hip.position.y=T.MathUtils.lerp(b.hip.position.y,hipHeight-.002-.064*lift,f)
+  b.hip.position.y=T.MathUtils.lerp(b.hip.position.y,b.hip.userData.restY-.002-.064*lift,f)
   set('hip')
   set('chest',.03+.075*reach-.065*kick,yaw,-.035*lift)
   set('head',-.08+.18*reach,-yaw,.035*lift)
@@ -100,7 +99,7 @@ export function comboPose(step,u,set,b,f){
   const right=extend(r),left=extend(l)
   const turn=(right-left)*(step?.35:.52)
   const lean=(right+left)*(step?.15:.24)
-  b.hip.position.y=T.MathUtils.lerp(b.hip.position.y,hipHeight-.14*guard-.16*lean,f)
+  b.hip.position.y=T.MathUtils.lerp(b.hip.position.y,b.hip.userData.restY-.14*guard-.16*lean,f)
   b.hip.position.z=T.MathUtils.lerp(b.hip.position.z,.08*guard+lean,f)
   set('hip')
   set('chest',.03+lean,turn,.07*(right-left))

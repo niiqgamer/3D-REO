@@ -1,62 +1,118 @@
-import {outfits,skins,hairs} from './avatar.js'
-import {cuts,faces,fashions} from './cuts.js'
+import {hairs} from './avatar.js'
+import {cuts,fashions,cutChoices,retiredCuts,hairPalette,eyePalette,skins,skinNames,skinOrder,outfits,outfitNames} from './cuts.js'
+import {moods,moodIds} from './face-paint.js'
 import {validName} from './game.js'
 import {icon} from './icons.js'
+import {swipe} from './swipe.js'
 
 const $=id=>document.getElementById(id)
-const styles=[
-  ['haircut','ทรงผม',cuts],
-  ['faceId','ใบหน้า',faces],
-  ['fashion','แฟชั่น',fashions],
-  ['hairId','สีผม',['ม่วง','กรมท่า','ส้ม'],hairs.map(c=>c[1])],
-  ['skin','สีผิว',['พีช','น้ำผึ้ง','น้ำตาลเข้ม','ครีม'],skins],
-  ['suit','สีชุด',['ครีม','ฟ้า','ม่วง','เหลือง'],outfits.map(([base,,trim])=>'linear-gradient(135deg,'+base+' 65%,'+trim+' 65%)')]
+const el=(tag,cls,text)=>{
+  const e=document.createElement(tag)
+  if(cls)e.className=cls
+  if(text!==undefined)e.textContent=text
+  return e
+}
+
+// Colour rows: [key, label, names, swatch backgrounds, display order].
+const dyes={
+  hairId:['สีผม',hairPalette.map(c=>c[3]),hairs.map(([shade,base,tip])=>'linear-gradient(135deg,'+tip+','+base+' 55%,'+shade+')')],
+  eyeColor:['สีตา',eyePalette.map(c=>c[1]),eyePalette.map(([hex])=>'radial-gradient(circle at 50% 46%,#22161c 21%,'+hex+' 23%,'+hex+' 62%,#fff8 64%,'+hex+' 72%)')],
+  skin:['สีผิว',skinNames,skins,skinOrder],
+  suit:['สีชุด',outfitNames,outfits.map(([base,trousers,boots])=>'linear-gradient(135deg,'+base+' 52%,'+trousers+' 52%,'+trousers+' 78%,'+boots+' 78%)')]
+}
+// Tabs: each has a grid of picture tiles and colour rows under it. Tiles
+// are rendered one per frame, only on the open tab, and again when a look
+// value they show changes. The face style (faceId) stays as saved; the menu
+// no longer offers it.
+const tabs=[
+  {id:'hair',label:'ทรงผม',key:'haircut',ids:cutChoices,name:i=>cuts[i],dyes:['hairId'],
+    shot:()=>({}),deps:['hairId','skin','faceId','eyeColor','suit','fashion'],look:i=>({haircut:i})},
+  {id:'mood',label:'อารมณ์',key:'mood',ids:moodIds.map((_,i)=>i),name:i=>moods[moodIds[i]].name,dyes:['eyeColor'],
+    shot:i=>({mood:moodIds[i],turn:0,size:1,lift:-.3}),deps:['haircut','hairId','skin','faceId','eyeColor'],look:()=>({}),close:true},
+  {id:'outfit',label:'ชุด',key:'fashion',ids:fashions.map((_,i)=>i),name:i=>fashions[i],dyes:['skin','suit'],
+    shot:()=>({body:true,turn:.35}),deps:['haircut','hairId','skin','faceId','eyeColor','suit'],look:i=>({fashion:i}),close:false}
 ]
-const number=n=>String(n).padStart(2,'0')
+const saved=['haircut','faceId','fashion','eyeColor','hairId','skin','suit']
 
 export function wardrobe(view,client){
   const form=$('dressForm'),model=$('model'),input=$('dressName'),enter=$('enterGame')
-  let original=client.preview,draft={...original},drag,mode,joining=false
+  let original=client.preview,draft={...original},drag,mode,joining=false,current=tabs[0]
   const pose={angle:.22,close:false}
-  const controls=[]
-  for(const [key,label,names,colors] of styles){
-    const row=document.createElement('div')
-    row.setAttribute('role','group')
-    row.setAttribute('aria-label',label)
-    const title=document.createElement('span')
-    title.textContent=label
-    const group=document.createElement('div')
-    row.append(title,group)
-    $('dressOptions').append(row)
-    function button(name,action){
-      const b=document.createElement('button')
-      b.type='button'
-      b.setAttribute('aria-label',name)
-      b.title=name
-      b.onclick=action
-      group.append(b)
-      return b
+  const controls=[],tiles=[]
+  const options=$('dressOptions')
+  // Picture grids scroll by dragging, like the tablet: no scrollbar.
+  swipe($('wardrobe'),{panes:'.pickGrid',active:()=>true})
+  options.className='dressTabs'
+  const bar=el('div','tabBar')
+  bar.setAttribute('role','tablist')
+  bar.setAttribute('aria-label','หมวดการแต่งตัว')
+  options.append(bar)
+  for(const tab of tabs){
+    const button=el('button',null,tab.label)
+    button.type='button'
+    button.id='tab-'+tab.id
+    button.setAttribute('role','tab')
+    button.setAttribute('aria-controls','panel-'+tab.id)
+    button.onclick=()=>open(tab)
+    bar.append(button)
+    const panel=el('div','tabPanel')
+    panel.id='panel-'+tab.id
+    panel.setAttribute('role','tabpanel')
+    panel.setAttribute('aria-labelledby',button.id)
+    const grid=el('div','pickGrid '+tab.id)
+    panel.append(grid)
+    for(const i of tab.ids){
+      const tile=el('button','pickTile')
+      tile.type='button'
+      tile.setAttribute('aria-label',tab.label+' '+tab.name(i))
+      const art=el('canvas')
+      art.width=art.height=tab.id==='outfit'?220:160
+      tile.append(art,el('span',null,tab.name(i)))
+      tile.onclick=()=>{draft[tab.key]=i;refresh()}
+      grid.append(tile)
+      tiles.push({tab,i,tile,art,key:''})
     }
-    if(colors){
-      group.className='dyes'
-      const choices=names.map((name,i)=>{
-        const b=button(label+' '+name,()=>{draft[key]=i;refresh()})
+    for(const key of tab.dyes){
+      const [label,names,colors,order=names.map((_,i)=>i)]=dyes[key]
+      const row=el('div','dyeRow')
+      row.dataset.key=key
+      row.setAttribute('role','group')
+      row.setAttribute('aria-label',label)
+      const group=el('div','dyes')
+      row.append(el('span',null,label),group)
+      const choices=order.map(i=>{
+        const b=el('button')
+        b.type='button'
+        b.setAttribute('aria-label',label+' '+names[i])
+        b.title=names[i]
         b.style.background=colors[i]
-        return b
+        b.onclick=()=>{draft[key]=i;refresh()}
+        group.append(b)
+        return [i,b]
       })
-      controls.push(()=>choices.forEach((b,i)=>b.setAttribute('aria-pressed',draft[key]===i)))
-    }else{
-      group.className='cycle'
-      const step=n=>{draft[key]=(draft[key]+n+names.length)%names.length;refresh()}
-      button(label+'ก่อนหน้า',()=>step(-1)).innerHTML=icon('back')
-      const select=document.createElement('select')
-      select.setAttribute('aria-label',label)
-      names.forEach((name,i)=>select.add(new Option(number(i+1)+'  ·  '+name,i)))
-      select.onchange=()=>{draft[key]=+select.value}
-      group.append(select)
-      button(label+'ถัดไป',()=>step(1)).innerHTML=icon('next')
-      controls.push(()=>select.value=draft[key])
+      controls.push(()=>choices.forEach(([i,b])=>b.setAttribute('aria-pressed',draft[key]===i)))
+      panel.append(row)
     }
+    tab.button=button
+    tab.panel=panel
+    options.append(panel)
+  }
+  controls.push(()=>tiles.forEach(t=>t.tile.setAttribute('aria-pressed',draft[t.tab.key]===t.i)))
+  function open(tab){
+    current=tab
+    for(const t of tabs){
+      t.button.setAttribute('aria-selected',t===tab)
+      t.button.tabIndex=t===tab?0:-1
+      t.panel.hidden=t!==tab
+    }
+    if(tab.close!==undefined)focusFace(tab.close)
+  }
+  bar.onkeydown=e=>{
+    const step={ArrowRight:1,ArrowLeft:-1}[e.key]
+    if(!step)return
+    const next=tabs[(tabs.indexOf(current)+step+tabs.length)%tabs.length]
+    open(next)
+    next.button.focus()
   }
   function refresh(){for(const update of controls)update()}
   input.oninput=()=>{
@@ -71,15 +127,21 @@ export function wardrobe(view,client){
     $('detail').innerHTML=close?'ดูเต็มตัว':icon('inspect')+' ดูใบหน้า'
   }
   function reset(){
-    draft={...original}
+    draft={mood:0,eyeColor:0,...original}
+    if(retiredCuts.has(draft.haircut))draft.haircut=0
     input.value=original.name
     input.oninput()
-    focusFace(false)
+    open(current)
+    focusFace(current.close??false)
     refresh()
   }
   $('restore').onclick=reset
+  const pick=list=>list[Math.floor(Math.random()*list.length)]
   $('shuffle').onclick=()=>{
-    for(const [key,,names] of styles)draft[key]=Math.floor(Math.random()*names.length)
+    draft.haircut=pick(cutChoices)
+    for(const key of Object.keys(dyes))draft[key]=Math.floor(Math.random()*dyes[key][1].length)
+    draft.fashion=Math.floor(Math.random()*fashions.length)
+    draft.mood=Math.floor(Math.random()*moodIds.length)
     refresh()
   }
   $('turnLeft').onclick=()=>pose.angle-=Math.PI/4
@@ -106,8 +168,9 @@ export function wardrobe(view,client){
     joining=true
     form.inert=true
     enter.textContent='กำลังเข้าเกม…'
+    // The mood is a preview only and is not part of the saved look.
     const look={name}
-    for(const [key] of styles)look[key]=draft[key]
+    for(const key of saved)look[key]=draft[key]
     client.enter(look)
   }
   reset()
@@ -131,5 +194,11 @@ export function wardrobe(view,client){
     if(!w||!h)return
     if(model.width!==w||model.height!==h){model.width=w;model.height=h}
     view.dress(draft,dt,$('avatar'),model,pose)
+    const key=current.deps.map(k=>draft[k]).join('.')
+    const next=tiles.find(t=>t.tab===current&&t.key!==key)
+    if(next){
+      view.thumbnail({...draft,...current.look(next.i),gear:[],holding:false,backpack:false},next.art,current.shot(next.i))
+      next.key=key
+    }
   }
 }

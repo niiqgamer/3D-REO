@@ -22,13 +22,13 @@ function fit(x,y,z){
   let weights,zone
   if(z>.435){
     zone=z<.5?'trunk':'head'
-    py=lerp(4.183,4.63,(z-.435)/.273)+.062*smoothstep(z,.71,.95)
+    // Eye line at 4.735 and 2.1 units per sculpt unit up to the crown; the
+    // neck takes the rest between the collar and the chin.
+    py=z<.52?lerp(4.183,4.304,(z-.435)/.085):4.735+(z-.725)*2.1
     pz=lerp(pz,(y+.016)*2.08,neck)
-    // Recess the painted features for the game's animated eyes and brows.
-    const front=smoothstep(y,.045,.12)*smoothstep(z,.515,.595)
-    const socket=Math.sqrt(Math.max(.01,.367**2-px**2-((py-4.62)*.83)**2))
-    const nose=Math.exp(-((px/.058)**2+((py-4.49)/.046)**2))
-    pz=lerp(pz,.015+socket+.049*nose,front*(1-smoothstep(w,.123,.168)))
+    // The sculpted face stays as modelled. The game's eyes, brows and mouth
+    // move onto the sculpted sockets, ridges and smile (masterFace in
+    // explorer-rig.js) instead of the face being pressed flat around them.
     weights=['Neck','head',smoothstep(z,.437,.525)]
   }else if(z<-.075&&(z<-.25||w<.24)){
     zone=z<-.756?'foot':'leg'
@@ -92,34 +92,52 @@ function fitted(lod){
       (v.zone==='trunk'||v.zone==='leg')&&z>-.225
     vertices.push(v)
   }
-  const result={vertices,indices:decode(level.faces,Uint16Array)}
+  const indices=decode(level.faces,Uint16Array)
+  // Smooth normals over the whole welded body, before UV seams split corners
+  // and covered triangles are dropped, so neither leaves a shading crease.
+  const normals=new Float32Array(points.length),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
+  for(let j=0;j<indices.length;j+=3){
+    const [i,k,l]=indices.subarray(j,j+3)
+    a.fromArray(vertices[i].position)
+    b.fromArray(vertices[k].position).sub(a)
+    c.fromArray(vertices[l].position).sub(a)
+    b.cross(c)
+    for(const n of [i,k,l])for(let d=0;d<3;d++)normals[n*3+d]+=b.getComponent(d)
+  }
+  vertices.forEach((v,i)=>{v.normal=a.fromArray(normals,i*3).normalize().toArray()})
+  const result={vertices,indices,uvs:decode(level.uvs,Uint16Array),level:lod}
   cache.set(lod,result)
   return result
 }
 
 export function baseBody(t,skin,dye,covered){
-  const {vertices,indices}=fitted(t.lod+Number(covered.size>0))
+  const {vertices,indices,uvs,level}=fitted(t.lod+Number(covered.size>0))
   const colors=[new T.Color(skin),new T.Color(dye)]
-  const p=[],color=[],weights=[],index=[],remap=new Map()
+  const p=[],normal=[],uv=[],color=[],weights=[],index=[],remap=new Map()
   for(let j=0;j<indices.length;j+=3){
     const tri=indices.subarray(j,j+3)
     if(tri.every(i=>covered.has(vertices[i].zone)))continue
-    for(const i of tri){
-      if(!remap.has(i)){
+    for(let k=0;k<3;k++){
+      const i=tri[k],u=uvs[(j+k)*2],w=uvs[(j+k)*2+1],key=i*2**32+u*65536+w
+      if(!remap.has(key)){
         const v=vertices[i]
-        remap.set(i,weights.length)
+        remap.set(key,weights.length)
         p.push(...v.position)
+        normal.push(...v.normal)
+        uv.push(u/65535,w/65535)
         color.push(...colors[Number(v.fabric)].toArray())
         weights.push(v.weights)
       }
-      index.push(remap.get(i))
+      index.push(remap.get(key))
     }
   }
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+  g.setAttribute('normal',new T.Float32BufferAttribute(normal,3))
   g.setAttribute('color',new T.Float32BufferAttribute(color,3))
+  g.setAttribute('uv1',new T.Float32BufferAttribute(uv,2))
   g.setIndex(index)
-  g.computeVertexNormals()
+  t.bodyMap=level
   t.module('Master_Base_Body',1)
   t.put('root',g,null,0,0,0,null,(_x,_y,i)=>weights[i])
 }
