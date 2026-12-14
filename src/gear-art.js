@@ -1,4 +1,5 @@
 import {elements} from './elements.js'
+import {droidArt} from './droid-art.js'
 
 export function elementTag(key){
   const e=elements[key]
@@ -36,7 +37,11 @@ export function skillArt(id){
   const name=['star-punch','nova-pulse','regen'][id]
   return `<img class="tablet-icon" src="public/tablet-${name}.png" alt="" draggable="false">`
 }
+// AI-Droid batteries 20–24 are rendered PNGs (tools/battery-art). Droid ores stay vector art.
+const cellArt=['nano-ion-cell','graphene-pulse-pack','quantum-flux-capsule','fusion-prism-core','singularity-heart']
 export function gearArt(id){
+  if(id>=20&&id<25)return `<img class="gear-art" src="./public/item-${cellArt[id-20]}.png" alt="" draggable="false">`
+  if(id>=20)return droidArt(id)
   if(id>=17)return fieldArt(id-17)
   return `<img class="gear-art" src="./public/item-${itemArt[id]}.png" alt="" draggable="false">`
 }

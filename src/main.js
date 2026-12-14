@@ -15,6 +15,8 @@ import {shortcuts,fieldTools,hoverNames,currency} from './hud.js'
 import {maxSP,skillXP,favored} from './field.js'
 import {freePoints} from './stats.js'
 import {panels,$} from './panels.js'
+import {droidFace} from './droid-art.js'
+import {droidStatus} from './droid-app.js'
 import {wardrobe} from './wardrobe.js'
 
 applyIcons()
@@ -89,6 +91,23 @@ function event(e){
   if(e.kind==='chat'){menu.line(e);return}
   if(e.id!==client.id&&e.kind!=='damage'&&e.kind!=='pulse')return
   if(e.kind==='byte'&&client.wallet)client.wallet.bytes=e.total
+  if(e.kind==='droidxp'){menu.line(e);return}
+  if(e.kind==='droid'){
+    menu.line(e)
+    // Finds carry a tier and float above the dig spot. Other droid messages are notices.
+    // Tier −1 is an empty cell, 0–4 ore and 5 a piece of gear.
+    if(e.tier==null){notice(e.text);return}
+    const empty=e.tier<0
+    if(!empty)view.effect(e)
+    const key=Symbol()
+    const node=label(key,'gain droid'+(empty?' empty':e.tier>=3?' rare':''),(empty?'':'+ ')+(e.label??e.text),e.x,2.4,e.z)
+    setTimeout(()=>{labels.delete(key);node.remove()},1400)
+    if(e.tier>=3){
+      notice(e.text)
+      sound(740,1180,.18);setTimeout(()=>sound(1180,1480,.22),120)
+    }
+    return
+  }
   if(['xp','skillxp','byte','level','loot','info'].includes(e.kind))menu.line(e)
   if(e.kind==='skillxp')return
   view.effect(e)
@@ -289,6 +308,23 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{if(down.delete(e.code))move()})
 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
 let sat=false
+function droidCard(p){
+  const d=p.droid,card=$('droid')
+  if(!d)return
+  const state=p.dig?'dig':d.battery<=0?'empty':'follow'
+  if(card.dataset.state!==state||!$('droidFace').firstChild){
+    card.dataset.state=state
+    $('droidFace').innerHTML=droidFace(state==='dig')
+  }
+  text('droidName',d.name)
+  text('droidModel','Model Lv. '+d.model)
+  text('droidBattery',Math.ceil(d.battery)+'%')
+  text('droidStatus',droidStatus(p))
+  card.querySelector('.battery i').style.width=d.battery+'%'
+  card.classList.toggle('low',d.battery<=d.at)
+  const hint='AI-Droid Setting • '+d.name+' • Model Lv. '+d.model+' • แบต '+Math.ceil(d.battery)+'% • '+droidStatus(p)
+  if(card.dataset.hint!==hint){card.dataset.hint=hint;card.setAttribute('aria-label',hint)}
+}
 function hud(p){
   const narrow=touch||innerWidth<740
   if(!started){
@@ -316,6 +352,7 @@ function hud(p){
     cursor(orbit?'rotate':target?.hp?'enemy':target&&target!==LAB?'loot':'hand',performance.now())
   }else cursor('hand',0)
   text('cash',currency(client.wallet?.bytes))
+  droidCard(p)
   text('lv','Base Lv. '+p.lv)
   text('skillLevel','Skill Lv. '+p.skillLevel)
   text('hp',Math.ceil(p.hp)+' / '+maxHP(p))

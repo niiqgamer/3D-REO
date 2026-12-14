@@ -1,8 +1,11 @@
 import {catalog} from './catalog.js'
+import {cells,ores} from './droid.js'
 
 export {maxSP} from './stats.js'
 export const skillXP=lv=>60+24*(lv-1)
 export const tonics=[17,18,19]
+// Everything counted in p.stock: tonics, AI-Droid batteries and droid ores.
+export const stockItems=[...tonics,...cells,...ores]
 export const tentColors=['#ffffff','#92dcd7','#c8acf2','#faa9b5','#ffda88','#8aa5ce']
 export const recoveryKeys=['hpSkill','hpItem','spSkill','spItem']
 export const modes=['ตีปกติอย่างเดียว','ใช้สกิลอย่างเดียว','ตีปกติและใช้สกิล']

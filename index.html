@@ -12,6 +12,8 @@
 <link rel="stylesheet" href="public/v3.css">
 <link rel="stylesheet" href="public/field.css">
 <link rel="stylesheet" href="public/wardrobe.css">
+<link rel="stylesheet" href="public/droid.css">
+<link rel="stylesheet" href="public/swipe.css">
 </head>
 <body>
 <canvas id="game" aria-label="Rara Earth Online"></canvas>
@@ -92,6 +94,15 @@
         <span class="gauge energy"><i></i><b>SP</b><span id="energy"></span></span>
         <span class="balance"><img src="public/tablet-scandium.png" alt=""><b id="cash"></b> Byte</span>
         <span id="buffs" hidden></span>
+      </span>
+    </button>
+    <button class="paper" id="droid" aria-label="AI-Droid Setting" data-state="follow">
+      <span id="droidFace"></span>
+      <span class="droidInfo">
+        <strong id="droidName">AI-Droid</strong>
+        <small id="droidModel">Model Lv. 1</small>
+        <span class="battery"><i></i><b id="droidBattery">100%</b></span>
+        <small id="droidStatus">ติดตาม</small>
       </span>
     </button>
   </aside>

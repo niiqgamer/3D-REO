@@ -1,6 +1,7 @@
 import {icon as uiIcon} from './icons.js'
 import {slots,statNames,catalog,compatible} from './catalog.js'
 import {gearArt,elementTag} from './gear-art.js'
+import {cells,ores,cellCharge,droidPrices,droidRanks} from './droid.js'
 
 const $=id=>document.getElementById(id)
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -11,14 +12,14 @@ const info=[
  'เก็บจากกลุ่มผลึกสีฟ้าแล้วนำกลับฐานเพื่อส่งวิจัย','ได้รับจากการกำจัด Elite ใช้ส่งภารกิจคลื่นผิดปกติ',
  'สลับกับ Dusk Saber ได้ในช่อง Mainhand-Gear','สลับกับ Shard Knife ได้ในช่อง Mainhand-Gear','สวมคู่กับมีดหรือดาบได้ทั้งสองแบบ'
 ]
-const categories=['ทั้งหมด','ของใช้งาน','Gears','ขยะ','ของเควส']
+const categories=['ทั้งหมด','ของใช้งาน','Gears','ขยะ','ของเควส','แร่']
 const orders=['ชื่อ','ประเภท','ราคา','ความแรร์']
 // Preview values until the item catalog supplies trade data.
 const prices=[120,230,170,80,140,180,135,75,125,115,190,950,20,450,340,550,290]
 const ranks=[1,2,2,1,1,2,2,1,2,1,2,4,1,3,2,3,2]
-const price=id=>catalog.items[id].price??prices[id]??0
-const rarity=id=>catalog.items[id].rarity??ranks[id]??1
-const category=i=>i.slot?2:({usable:1,junk:3,quest:4}[i.category]??4)
+const price=id=>catalog.items[id].price??prices[id]??droidPrices[id-20]??0
+const rarity=id=>catalog.items[id].rarity??ranks[id]??droidRanks[id-20]??1
+const category=i=>i.slot?2:({usable:1,battery:1,junk:3,quest:4,ore:5}[i.category]??4)
 export function inventory(self,send,tab){
   let focus=null,confirm=false,drag,ignore=0,filter=0,slot="",order=0
   const quantity=id=>id>=17?self().stock[id]:id===12?self().stone:id===13?self().cores:Number(self().owned.includes(id))
@@ -50,17 +51,18 @@ export function inventory(self,send,tab){
       const i=catalog.items[id],on=p.gear.includes(id),n=quantity(id)
       const other=p.gear.find(k=>catalog.items[k].slot===i.slot&&k!==id)
       const missing=!n&&i.slot&&id!==11
-      const badge=i.slot?statNames[i.stat]+' +'+i.value:'× '+n
+      const battery=cells.includes(id),ore=ores.includes(id)
+      const badge=i.slot?statNames[i.stat]+' +'+i.value:(battery?'แบต +'+cellCharge(id)+'% · ':'')+'× '+n
       const job=id>=17?'ทุกอาชีพ':id>=14?'Vanguard':id===5||id===6?'Beginner':'ทุกอาชีพ'
       page.innerHTML=`<button class="return" id="inventoryBack">${uiIcon("back")} กลับไปยังกระเป๋า</button>
       <article class="item-info"><div class="item-figure" ${n?'data-item="'+id+'"':''}>${icon(id)}</div>
-      <div><small>${i.slot||(id>=17?'Consumable':'Quest item')} · ${job}</small><h3>${esc(i.name)}</h3>
-      <b>${badge}</b> ${elementTag(i.element)}<p>${esc(i.description)}</p><small>${price(id)} Byte · ${['','Common','Uncommon','Rare','Epic'][rarity(id)]}</small></div></article>
-      <p class="description">${esc(info[id]||i.description)}${other!==undefined?' · เมื่อสวมจะแทนที่ '+esc(catalog.items[other].name):''}</p>
+      <div><small>${i.slot||(battery?'AI-Droid Battery':ore?'AI-Droid Ore':id>=17?'Consumable':'Quest item')} · ${job}</small><h3>${esc(i.name)}</h3>
+      <b>${badge}</b> ${elementTag(i.element)}<p>${esc(i.description)}</p><small>${price(id)} Byte · ${['','Common','Uncommon','Rare','Epic','Legendary'][rarity(id)]}</small></div></article>
+      <p class="description">${esc(info[id]||(battery?'กดชาร์จ AI-Droid ได้ทันที หรือเปิดชาร์จอัตโนมัติในหน้า AI-Droid Battery':ore?'AI-Droid ขุดได้จาก Auto Digging · ยิ่ง Model สูงยิ่งพบแร่หายากบ่อยขึ้น · ขายได้เมื่อร้านค้าในเมืองเปิด':i.description))}${other!==undefined?' · เมื่อสวมจะแทนที่ '+esc(catalog.items[other].name):''}</p>
       ${confirm?`<div role="alertdialog" aria-label="ยืนยันการทิ้ง" class="discard-box"><b>ทิ้ง ${esc(i.name)} 1 ชิ้นหรือไม่</b>
       <p>ไอเท็มจะถูกลบออกจากตัวละครและกระเป๋า ย้อนกลับไม่ได้</p><div class="row"><button class="sub" id="keep">ยกเลิก</button><button class="main hot" id="discard">ยืนยันทิ้ง</button></div></div>`:
       `<div class="row info-actions">${n?'<button id="askDrop" class="sub">ทิ้งไอเท็ม</button>':''}
-      <button class="main" id="equip" ${missing?'disabled':''}>${n&&id>=17?'ใช้ไอเท็ม':missing?'ไม่มีในกระเป๋า':!n||!i.slot?'ดูภารกิจ':on?'ถอดออก':'สวมใส่'}</button></div>`}`
+      <button class="main" id="equip" ${missing||ore||battery&&(!n||p.droid.battery>=100)?'disabled':''}>${battery?(p.droid.battery>=100?'แบต AI-Droid เต็ม':'ชาร์จ AI-Droid'):ore?'ขายที่ร้านค้าในเมือง · เร็ว ๆ นี้':n&&id>=17?'ใช้ไอเท็ม':missing?'ไม่มีในกระเป๋า':!n||!i.slot?'ดูภารกิจ':on?'ถอดออก':'สวมใส่'}</button></div>`}`
       $('inventoryBack').onclick=()=>{reset();render()}
       if(confirm){
         $('keep').onclick=()=>{confirm=false;render()}
@@ -68,13 +70,13 @@ export function inventory(self,send,tab){
         $('keep').focus()
       }else{
         if($('askDrop'))$('askDrop').onclick=()=>{confirm=true;render()}
-        $('equip').onclick=()=>n&&id>=17?send({cmd:'use',id,item:true}):n&&i.slot?send({cmd:'gear',id,equip:!on}):tab(2)
+        $('equip').onclick=()=>battery?send({cmd:'droid',op:'charge',id}):n&&id>=17?send({cmd:'use',id,item:true}):n&&i.slot?send({cmd:'gear',id,equip:!on}):tab(2)
       }
     }else{
       const name=(a,b)=>catalog.items[a].name.localeCompare(catalog.items[b].name)
       const type=id=>category(catalog.items[id])*100+slots.indexOf(catalog.items[id].slot)
       const sort=[name,(a,b)=>type(a)-type(b),(a,b)=>price(b)-price(a),(a,b)=>rarity(b)-rarity(a)]
-      const bag=[...p.owned.filter(i=>compatible(i,p.job)),12,13,17,18,19].filter(id=>{
+      const bag=[...p.owned.filter(i=>compatible(i,p.job)),12,13,17,18,19,...cells,...ores].filter(id=>{
         const item=catalog.items[id]
         return quantity(id)&&(!filter||category(item)===filter)&&(filter!==2||!slot||item.slot===slot)
       }).sort((a,b)=>sort[order](a,b)||name(a,b))
@@ -110,7 +112,7 @@ export function inventory(self,send,tab){
       if(!scroll&&!el)return
       const id=el&&!confirm&&quantity(+el.dataset.item)?+el.dataset.item:null
       e.target.setPointerCapture(e.pointerId)
-      drag={x:e.clientX,y:e.clientY,id,from:!!el?.hasAttribute('data-slot'),pid:e.pointerId,scroll,top:pane.scrollTop,el}
+      drag={x:e.clientX,y:e.clientY,id,from:!!el?.hasAttribute('data-slot'),pid:e.pointerId,scroll,el}
     }
     const end=e=>{
       if(!drag||e.pointerId!==drag.pid)return
@@ -135,8 +137,7 @@ export function inventory(self,send,tab){
         if(!drag.panning&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8)return
         if(drag.scroll&&(drag.panning||drag.id===null||(pane.scrollHeight>pane.clientHeight&&Math.abs(e.clientY-drag.y)>Math.abs(e.clientX-drag.x)))){
           drag.panning=true
-          pane.setPointerCapture(e.pointerId)
-          pane.scrollTop=drag.top+drag.y-e.clientY
+          // The shared swipe engine (swipe.js) scrolls the pane and glides on release.
           return
         }
         if(drag.id===null)return
