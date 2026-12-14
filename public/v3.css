@@ -1,4 +1,3 @@
-.tablet .grip{overflow:visible}
 .tablet .studio{container-type:size}
 .bio #studio{cursor:inherit}
 #mounts{position:absolute;inset:0 4%;display:grid;grid-template-columns:repeat(2,min(21cqw,14.8cqh));grid-template-rows:repeat(6,1fr);justify-content:space-between;align-items:center;pointer-events:none}
@@ -59,8 +58,6 @@
  .tablet .experience{font-size:10px}
  .tablet .readings-row span{font-size:9px}
  .tablet .readings-row b{font-size:12px}
- .tablet .grip{width:32%;bottom:-3%}
- .tablet .west{left:-24%}.tablet .east{right:-24%}
  .tablet .tab4 .line{padding:6px 8px;font-size:13px}
  .picker button{width:25px}
  .pack .stored,.materials .stored{font-size:11px;border-radius:13px}
@@ -114,10 +111,8 @@ dialog.tablet{--casing:clamp(6px,.8vw,11px)}
 #mounts{inset:0 3% 2%;grid-template-columns:repeat(2,min(23cqw,15.4cqh))}
 #mounts[hidden]{display:none}
 .screen nav button{flex-basis:132px;gap:4px;padding:5px 0}
-.screen nav .tablet-icon{width:clamp(21px,2.25vw,30px);height:clamp(21px,2.25vw,30px)}
+.screen nav .hudIcon{width:clamp(21px,2.25vw,30px);height:clamp(21px,2.25vw,30px)}
 #wallet,#wallet div,.filters,.sortRow{display:flex;align-items:center;gap:7px}
-#wallet div{background:#e9dce1;border-radius:30px;padding:2px 12px 2px 3px;gap:5px;font-size:13px}
-#wallet b{font-size:16px}
 .filters{flex-wrap:wrap}
 .filters button,#sortBag,#gearSlot{border-radius:13px;font-size:14px;padding:6px 12px;background:#e7d8dc;min-height:34px}
 .filters button[aria-pressed=true]{background:#695281;color:white}
@@ -133,12 +128,11 @@ dialog.tablet{--casing:clamp(6px,.8vw,11px)}
 #rightTurn svg{transform:scaleX(-1)}
 dialog.prefs{width:min(94vw,520px)}
 .prefs summary{cursor:pointer;font-weight:500;padding:9px 14px;background:#e6deef;border-radius:13px}
-.themes,#appearance{margin-top:12px}
+#appearance{margin-top:12px}
 .themes button{color:white;text-shadow:0 1px 3px #252239;background:var(--skin);padding:12px 0;border-radius:13px}
 .themes [aria-pressed=true]{outline:3px solid #483457}
 .prefs .line,#appearance .row{flex-wrap:wrap}
 @media(max-width:990px){
- #wallet span{display:none}
  .filters{gap:4px}
  .filters button,#sortBag,#gearSlot{font-size:12px;padding:5px 8px}
  .statGrid .line{padding:8px;font-size:13px}
@@ -150,8 +144,6 @@ dialog.prefs{width:min(94vw,520px)}
  .tablet .pilot .row{flex-direction:column;align-items:flex-start}
  .tablet .pilot strong{max-width:100%}
  .tablet .studio{grid-row:1}
- #wallet div{padding:0 7px 0 0}
- #wallet .tablet-icon{width:26px;height:26px}
  #pageContent .pack{gap:6px;grid-template-columns:repeat(auto-fill,minmax(49px,1fr))}
  .tablet #pageContent{gap:9px}
  .prefs .line{padding:9px;gap:5px}
@@ -159,8 +151,50 @@ dialog.prefs{width:min(94vw,520px)}
 }
 @media(max-width:620px) and (orientation:landscape){
  .screen nav button{font-size:11px;gap:2px}
- .screen nav .tablet-icon{width:17px;height:17px}
+ .screen nav .hudIcon{width:17px;height:17px}
 }
 .prefs{scrollbar-width:none}
 .prefs::-webkit-scrollbar{display:none}
 
+
+/* First-person grip, cropped from the avatar rig in the studio renderer. */
+.tablet .grip{position:absolute;z-index:2;width:max(195px,26vw,37dvh);height:auto;pointer-events:none;top:47%;filter:drop-shadow(2px 6px 7px #24153155)}
+.grip[data-hand=L]{right:calc(100% - clamp(29px,3.5vw,66px))}
+.grip[data-hand=R]{left:calc(100% - clamp(29px,3.5vw,66px))}
+[data-theme="8"]{--skin:linear-gradient(130deg,#704154,#ac6759)}
+[data-theme="9"]{--skin:linear-gradient(135deg,#254855,#4d8480)}
+[data-theme="10"]{--skin:linear-gradient(135deg,#524485,#b37298)}
+[data-theme="11"]{--skin:linear-gradient(130deg,#424865,#7787ad)}
+[data-theme="12"]{--skin:repeating-radial-gradient(ellipse at 10% 80%,transparent 0 22px,#decaf028 23px 24px,transparent 25px 39px),linear-gradient(145deg,#493f67,#93749b)}
+[data-theme="13"]{--skin:conic-gradient(#ffffff12 25%,transparent 0 50%,#ffffff12 0 75%,transparent 0) 0 0/36px 36px,linear-gradient(135deg,#5c4666,#b57584)}
+[data-theme="14"]{--skin:repeating-radial-gradient(ellipse at 100% -60%,#ffffff12 0 13px,transparent 14px 28px),linear-gradient(120deg,#7c4951,#bb7456)}
+[data-theme="15"]{--skin:radial-gradient(#f9e9c3b0 1px,transparent 1.7px) 9px 3px/71px 53px,radial-gradient(#d5d3ff8a 1px,transparent 1.5px) 0 0/43px 37px,linear-gradient(130deg,#292c53,#4c6d94)}
+#skinPicker{background:#fbebdb;border-radius:50%;width:34px;height:34px;box-shadow:inset 0 -2px #dbbec0,0 3px 4px #281f4144}
+#skins{inset:auto;margin:0;width:min(346px,100vw - 20px);max-height:min(65dvh,490px);border:2px solid #fffbec;border-radius:23px;padding:16px;background:#f8ede4;color:#453958;box-shadow:var(--shadow);overscroll-behavior:contain}
+#skins .themes{margin-top:12px;gap:10px}
+.themes button{padding:10px 0;font-size:14px}
+.themes [aria-pressed=true]:after{content:'✓';margin-left:3px}
+.readout-title{flex-wrap:wrap}
+#wallet{white-space:nowrap;gap:6px;font-size:14px;font-weight:500;color:#5c4761}
+#wallet div{gap:4px}
+#wallet b{font-size:1.1em}
+#wallet i{font-style:normal;color:#bba1a6}
+#wallet .tablet-icon{width:27px;height:27px}
+@media(max-width:960px){
+  #wallet{font-size:12px;gap:4px}
+  #wallet .tablet-icon{width:22px;height:22px}
+  #skinPicker{width:28px;height:28px}
+}
+@media(max-width:710px) and (orientation:portrait){
+  .tablet .grip{width:176px;top:61%}
+  .grip[data-hand=L]{right:calc(100% - 29px)}
+  .grip[data-hand=R]{left:calc(100% - 29px)}
+  #wallet{font-size:clamp(10px,3.1vw,13px)}
+  #wallet div{gap:2px}
+  #wallet .tablet-icon{width:1.6em;height:1.6em}
+}
+@media(max-width:685px) and (orientation:landscape){
+  .screen header h2 img{display:none}
+  .tablet .screen header{gap:4px}
+  .tablet .screen header h2{font-size:14px}
+}

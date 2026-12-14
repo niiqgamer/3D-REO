@@ -2,12 +2,14 @@ import * as T from 'three'
 import {defaultZoom,cameraScale} from './zoom.js'
 import {landscape} from './scenery.js'
 import {makeAvatar,animate} from './avatar.js'
+import {fingers,side,sides} from './explorer-rig.js'
 import {environment} from './atmosphere.js'
 import {drone,creature,ore,strideMob} from './creatures.js'
 import {light,shadow} from './light.js'
-import {bladeContact} from './catalog.js'
+import {attackContact} from './catalog.js'
 import {dist,clamp,river,bridges} from './world.js'
 import {rng} from './terrain.js'
+import {mountReader} from './reader.js'
 import {impact} from './combat.js'
 import {camping} from './camp.js'
 import {effects} from './effects.js'
@@ -146,6 +148,52 @@ export function createView(canvas){
     updatePortrait(p,avatar)
     showStudio(dt,dest,pose)
   }
+  // Render just the sleeve and hand ranges of the current studio avatar. Cache
+  // each grip on its canvas until the outfit changes or a new tablet opens.
+  function showHands(){
+    const {mesh,bones,group}=preview
+    const geo=mesh.geometry,parts=geo.userData.modules
+    for(const s of sides){
+      const id=side(s),dest=document.querySelector('[data-hand="'+id+'"]')
+      if(!dest||dest.dataset.outfit===portrait)continue
+      const first=parts['Jacket_Sleeve_'+id][0]
+      const last=(parts['Glove_'+id]??parts['Hand_'+id]).at(-1)
+      const rotations=new Map()
+      const turn=(bone,x,y,z)=>{
+        const rotation=bones[bone].rotation
+        rotations.set(rotation,rotation.clone())
+        rotation.set(x,y,z,'ZXY')
+      }
+      const yaw=group.rotation.y
+      group.rotation.y=0
+      turn('hip',0,0,0)
+      turn('chest',0,0,0)
+      turn('arm'+s,.26,-s*.28,s*2.74)
+      turn('elbow'+s,0,0,0)
+      turn('hand'+s,.16,-s*.11,s*.12)
+      turn('grip'+s,0,0,-s*1.12)
+      for(const f of fingers)turn(f+'_'+id+'_Tip',0,0,-s*.61)
+      turn('Thumb_'+id,-.05,0,-s*.09)
+      const wrist=bones['hand'+s].getWorldPosition(vector)
+      const w=dest.width,h=dest.height,dpr=renderer.getPixelRatio()
+      const scale=Math.min(1,canvas.width/w,canvas.height/h)
+      renderer.setViewport(0,0,w*scale/dpr,h*scale/dpr)
+      fit(studioCam,w,h,1.56)
+      look(studioCam,wrist.x-s*.244,wrist.y-.36,wrist.z,0,0)
+      geo.setDrawRange(first.start,last.start+last.count-first.start)
+      studioShade.visible=false
+      renderer.render(studio,studioCam)
+      const ctx=dest.getContext('2d')
+      ctx.clearRect(0,0,w,h)
+      ctx.drawImage(canvas,0,canvas.height-h*scale,w*scale,h*scale,0,0,w,h)
+      dest.dataset.outfit=portrait
+      geo.setDrawRange(0,Infinity)
+      studioShade.visible=true
+      group.rotation.y=yaw
+      for(const [rotation,old] of rotations)rotation.copy(old)
+      renderer.setViewport(0,0,sw,sh)
+    }
+  }
   function draw(s,id,dt,avatar,studioCanvas){
     const p=s.players.find(v=>v.id===id)
     if(!p)return
@@ -154,6 +202,7 @@ export function createView(canvas){
     field.visible=dust.visible=!p.area
     updatePortrait(p,avatar)
     if(options.studio&&studioCanvas)showStudio(dt,studioCanvas)
+    if(document.querySelector('.tablet[open]'))showHands()
     if(!actors.has(id)||viewID!==id){viewID=id;botX=p.x+1.28;botZ=p.z-.11}
     for(const [id,a] of actors) if(!s.players.some(v=>v.id===id)){
       a.dispose()
@@ -166,10 +215,12 @@ export function createView(canvas){
       const distance=dist(p,v)
       const lod=options.quality==='low'?2:id===v.id?0:distance<(a?.lod===1?10:8)?1:2
       const holding=!!v.tablet&&v.pose==='idle'&&!v.dead
-      const style=outfitId(v)+':'+lod+':'+holding
+      const stow=v.pose==='gather'&&v.gear.some(i=>i===14||i===15)
+      const style=outfitId(v)+':'+lod+':'+holding+':'+stow
       if(!a||a.style!==style){
         a?.dispose()
-        a=makeAvatar({...v,lod,holding})
+        a=makeAvatar({...v,gear:stow?v.gear.filter(i=>i!==14&&i!==15):v.gear,lod,holding})
+        if(a.mode==='scan'&&!holding)a.reader=mountReader(a,world)
         a.lod=lod
         a.style=style;a.tilt=.24
         a.group.scale.setScalar(.515)
@@ -189,15 +240,18 @@ export function createView(canvas){
       g.position.z=mix(g.position.z,v.z,snap?1:factor)
       g.position.y= Math.abs(v.z-river(v.x))<2.37&&bridges.some(b=>Math.abs(v.x-b)<1.55)?.11:0
       const resting=camping(a,v,world,dt,heading)
-      const action=v.dead?'death':v.hit>0&&v.pose!=='attack'?'hit':resting?(a.fold>.32?'walk':'cast'):holding?'tablet':v.pose
+      const action=v.dead?'death':v.hit>0&&v.pose!=='attack'&&v.pose!=='gather'?'hit':resting?(a.fold>.32?'walk':'cast'):holding?'tablet':v.pose
+      a.punchStep=v.punchStep
+      if(a.reader)a.reader.device.visible=action!=='gather'
       let progress=v.time?1-v.action/v.time:0
-      // Smooth the blade between server snapshots, at most one 50 ms tick ahead.
-      if(action==='attack'&&bladeContact[a.mode]&&v.time){
+      // Smooth timed attacks between server snapshots, at most one 50 ms tick ahead.
+      if((action==='gather'||action==='attack'&&(attackContact[a.mode]||a.punchStep!=null))&&v.time){
         if(a.remaining!==v.action){a.remaining=v.action;a.sampleTime=time}
         progress=Math.min(1,progress+Math.min(.05,time-a.sampleTime)/v.time)
       }else a.remaining=null
       animate(a,action,action==='walk'||action==='run'?time*1.3:time,dt,resting?a.fold*2:v.dead?Math.min(1,(3-v.dead)*1.34):progress)
-      impact(a,action,progress)
+      if(a.reader)a.readerProgress=action==='attack'?progress:0
+      else impact(a,action,progress)
       a.mesh.material.color.setRGB(1,v.hit>0?.48:1,v.hit>0?.41:1)
     }
     const hero=actors.get(id).group
@@ -252,6 +306,11 @@ export function createView(canvas){
         lock.scale.setScalar((m.elite?1.3:1)*(1+.04*Math.sin(time*5)))
         lock.rotation.y=time*.8
       }
+    }
+    // Both endpoints now have their interpolated transforms for this frame.
+    for(const v of s.players){
+      const a=actors.get(v.id)
+      a.reader?.update(a.readerProgress,mobs[v.beam??v.aim],camera,v.beam!=null)
     }
     for(const n of s.nodes){
       if(!crystals[n.id]){

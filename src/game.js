@@ -1,4 +1,4 @@
-import {catalog,power,bonus,starter,compatible,strike,bladeContact,attackElement,gatherSeconds} from './catalog.js'
+import {catalog,power,bonus,starter,compatible,strike,attackContact,punchContacts,basicRange,attackElement,gatherSeconds} from './catalog.js'
 import {elementScale,elementalDamage} from './elements.js'
 import {cuts,faces} from './cuts.js'
 import {groundLoot,inReach} from './ground.js'
@@ -12,7 +12,6 @@ export const skillNames=catalog.skills.map(s=>s.name)
 export const pos=(pair)=>({x:pair[0],z:pair[1]})
 export const near=(p,arr,range=Infinity)=>arr.reduce((a,b)=>b.hp>0&&dist(p,b)<(a?dist(p,a):range)?b:a,null)
 const angle=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z)
-const meleeRange=2.05
 const random=(a,b)=>a+Math.random()*(b-a)
 const lookLimits={suit:4,skin:4,hairId:3,haircut:cuts.length,faceId:faces.length}
 const lookKeys=Object.keys(lookLimits)
@@ -26,7 +25,8 @@ export function fittingRoom(save={}){
   return look
 }
 export function publicPlayer(p){
-  const {scandium,yttrium,path,dir,task,auto,contrib,pendingHit,moveTTL,cursor,retaliate,offlineSince,chatAt,searchAt,planAt,...rest}=p
+  const {scandium,yttrium,path,dir,task,auto,contrib,pendingHit,moveTTL,cursor,retaliate,offlineSince,chatAt,searchAt,planAt,picking,comboUntil,...rest}=p
+  if(pendingHit?.mode==='scan')rest.aim=pendingHit.id
   return rest
 }
 export function savePlayer(p){
@@ -64,8 +64,8 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     players.set(id,p)
     return p
   }
-  function emit(p,text,kind='info',x=p.x,z=p.z){
-    events.push({id:p.id,text,kind,x,z,...(['damage','pulse'].includes(kind)?{area:p.area}:{privateTo:p.id})})
+  function emit(p,text,kind='info',x=p.x,z=p.z,hand){
+    events.push({id:p.id,text,kind,x,z,hand,...(['damage','pulse'].includes(kind)?{area:p.area}:{privateTo:p.id})})
   }
   function grant(p,xp){
     p.xp+=xp
@@ -89,7 +89,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     }
   }
   function stop(p){
-    if(p.mining!==null){p.mining=null;p.action=0;p.pose='idle'}
+    if(p.pose==='gather'){p.mining=null;p.picking=null;p.action=0;p.pose='idle'}
     p.dir=null
     p.path=[]
     p.task=p.auto=null
@@ -107,9 +107,10 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     else p.stock[id]=(p.stock[id]??0)+n
     emit(p,db.items[id].name+' +'+n+(storage?'  → คลัง':''),'loot')
   }
-  function harm(p,m,base,element){
+  function harm(p,m,base,element,hand){
     if(!m.hp)return
-    const dmg=elementalDamage(base,element,m.element)
+    const total=elementalDamage(base,element,m.element)
+    const dmg=hand===0?Math.ceil(total/2):hand===1?Math.floor(total/2):total
     if(!dmg){
       emit(p,'ไร้ผล','immune',m.x,m.z)
       return
@@ -118,7 +119,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     m.hp=Math.max(0,m.hp-dmg)
     m.hit=.24
     m.target=p.id
-    emit(p,'−'+dmg,'damage',m.x,m.z)
+    emit(p,'−'+dmg,'damage',m.x,m.z,hand)
     if(m.hp===0){
       const definition=db.monsters[m.type]
       m.dead=definition.respawn
@@ -156,8 +157,9 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
         return
       }
       stop(p)
-      ground.piles.delete(id)
-      for(const {item,count} of d.items)loot(p,item,count)
+      p.yaw=angle(p,d)
+      p.picking=id
+      act(p,'gather',.62)
     }else if(cmd==='collect'){
       const node=nodes[id]
       if(!node||node.time){p.task=null;return}
@@ -165,7 +167,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
       stop(p)
       p.mining=id
       p.yaw=angle(p,node)
-      act(p,'cast',node.duration)
+      act(p,'gather',node.duration)
     }else if(cmd==='lab'){
       if(dist(p,LAB)>2.12)return pursue(p,task,LAB)
       stop(p)
@@ -182,7 +184,8 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
       const m=enemies[id]
       if(!m?.hp||p.area){stop(p);p.selected=null;return}
       p.selected=m.id
-      const range=skill===1?4.2:skill===5?5:meleeRange
+      const mode=strike(p)
+      const range=skill===1?4.2:skill===5?5:basicRange(mode)
       if(dist(p,m)>range||safe(p)||zoneId(p)!==zoneId(m)){
         if(!p.path.length||elapsed>=p.planAt&&dist(p.path.at(-1),m)>.85)pursue(p,task,m)
         else p.task=task
@@ -206,9 +209,13 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
           }
         }else harm(p,m,damage,element)
       }else{
-        act(p,'attack',.495)
-        const mode=strike(p)
-        if(bladeContact[mode])p.pendingHit={id:m.id,mode,damage,element}
+        const combo=mode==='punch'&&!p.job
+        act(p,'attack',combo?.6:.495)
+        if(combo){
+          p.punchStep=elapsed<p.comboUntil&&p.punchStep===0?1:0
+          p.comboUntil=elapsed+1.25
+          p.pendingHit={id:m.id,mode,damage,element,hand:0}
+        }else if(attackContact[mode])p.pendingHit={id:m.id,mode,damage,element}
         else harm(p,m,damage,element)
         if(m.hp&&!p.running&&elementScale(element,m.element))p.auto=m.id
       }
@@ -266,7 +273,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
         if(ground.available(ground.piles.get(p.task.id),p))return perform(p,p.task)
         stop(p)
       }
-      const d=ground.nearest(p)
+      const d=ground.nearest(p,.45)
       if(d)return perform(p,{cmd:'pickup',id:d.id})
     }
     // Distinguish immunity from a temporarily unavailable skill.
@@ -340,10 +347,13 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
       stop(p);p.running=a.on;p.selected=null;p.searchAt=0
       return
     }
-    if(cmd==='pickup'&&Number.isSafeInteger(id)&&!p.area){
+    if(cmd==='pickup'&&!p.area&&(id===undefined||Number.isSafeInteger(id))){
+      if(p.pose==='gather'&&p.mining===null)return
+      const target=id??ground.nearest(p)?.id
+      if(target===undefined)return emit(p,'ไม่มีของที่เก็บได้ใกล้ ๆ')
       p.running=false;p.selected=null
       stop(p)
-      return perform(p,{cmd,id})
+      return perform(p,{cmd,id:target})
     }
     if(['go','move','sit','home','attack','collect','lab','job'].includes(cmd)){
       p.running=false
@@ -356,6 +366,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     }
     if(cmd==='job'&&(id===0||id===1)&&id!==p.job){
       stop(p)
+      p.punchStep=undefined
       p.job=id
       if(id&&!p.issued){
         p.owned.push(14,15,16)
@@ -376,6 +387,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     }
     if(cmd==='gear'&&compatible(id,p.job)&&Number.isInteger(id)&&p.owned.includes(id)&&typeof a.equip==='boolean'){
       const slot=db.items[id].slot
+      if(slot==='Mainhand-Gear')p.punchStep=undefined
       p.gear=p.gear.filter(i=>db.items[i].slot!==slot)
       if(a.equip)p.gear.push(id)
       p.gear.sort((a,b)=>a-b)
@@ -462,14 +474,37 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
       // A move can cancel the wind-up. Queuing another attack keeps this hit's original target.
       const hit=p.pendingHit
       if(hit){
-        if(!p.action||p.pose!=='attack'||strike(p)!==hit.mode)p.pendingHit=null
-        else if(p.time-p.action+dt>=p.time*bladeContact[hit.mode]){
-          p.pendingHit=null
+        if(!p.action||p.pose!=='attack'||strike(p)!==hit.mode||(hit.hand!=null&&p.punchStep==null))p.pendingHit=null
+        else {
+          const contacts=hit.hand==null?[attackContact[hit.mode]]:punchContacts[p.punchStep]
           const m=enemies[hit.id]
-          if(m.hp&&dist(p,m)<=meleeRange&&zoneId(p)===zoneId(m))harm(p,m,hit.damage,hit.element)
+          // An idle simulation tick may span both jabs.
+          while(p.pendingHit&&p.time-p.action+dt+1e-8>=p.time*contacts[hit.hand??0]){
+            p.pendingHit=null
+            if(!m.hp||dist(p,m)>basicRange(hit.mode)||zoneId(p)!==zoneId(m))break
+            if(hit.mode==='scan'){
+              p.yaw=angle(p,m)
+              // Retain the confirmed target through recovery, even on a kill or retarget.
+              p.beam=m.id
+            }
+            harm(p,m,hit.damage,hit.element,hit.hand)
+            if(hit.hand===0&&m.hp&&elementScale(hit.element,m.element)){
+              hit.hand=1
+              p.pendingHit=hit
+            }
+          }
         }
       }
       p.action=p.action<=dt+1e-8?0:p.action-dt
+      if(p.picking!=null&&p.action<=p.time*.46){
+        const d=ground.piles.get(p.picking)
+        p.picking=null
+        if(ground.available(d,p)&&inReach(p,d)){
+          ground.piles.delete(d.id)
+          loot(p,d.items[0].item,1)
+        }else if(!p.running)emit(p,'ของนี้ถูกเก็บหรือหมดเวลาแล้ว')
+      }
+      if(p.beam!=null&&(!p.action||strike(p)!=='scan'))p.beam=undefined
       if(p.mining!==null){
         const node=nodes[p.mining]
         if(node.time||p.area||dist(p,node)>1.8)stop(p)
@@ -564,6 +599,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
           stop(prey)
           prey.dead=3;prey.selected=null
           prey.pendingHit=null
+          prey.beam=undefined
           prey.pose='death'
         }
       }

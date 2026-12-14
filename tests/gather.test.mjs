@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {catalog,power} from '../src/catalog.js'
 import {createGame} from '../src/game.js'
-import {dist,nests,zoneId,allowed,safe} from '../src/world.js'
+import {dist,nests,zoneId,allowed,clear,safe} from '../src/world.js'
 
 function run(g,n){
   for(let i=0;i<n;i++)g.step(.05)
@@ -18,6 +18,7 @@ test('mining channels for 2 seconds in range, repeated clicks cannot shorten it,
   p.x=node.x;p.z=node.z
   mine()
   assert.equal(p.action,2)
+  assert.equal(p.pose,'gather')
   run(g,20)
   mine()
   assert.equal(g.snapshot().players[0].mining,0)
@@ -77,32 +78,42 @@ function fight(hp,clock=()=>0){
   for(const p of [a,b,other]){p.x=m.x;p.z=m.z}
   m.max=m.hp=hp??power(a,0)+1
   g.input(a,{cmd:'attack',id:0})
+  run(g,4) // First contributor's beam lands before Nova Pulse.
   g.input(b,{cmd:'attack',id:0,skill:1})
   const drops=g.snapshot().ground
   assert.equal(m.hp,0)
-  assert.equal(drops.length,1)
-  assert.equal(drops[0].items.length,2)
+  assert.ok(drops.length>=2)
+  assert.deepEqual(new Set(drops.map(d=>d.items[0].item)),new Set([13,17]))
+  for(const d of drops){
+    assert.equal(d.items.length,1)
+    assert.equal(d.items[0].count,1)
+    assert.ok(allowed(d.x,d.z)&&clear(m,d))
+    assert.ok(drops.every(other=>other===d||other.id!==d.id&&dist(other,d)>.1))
+  }
   assert.ok(a.xp>0&&b.xp>0)
   assert.ok(!a.cores&&!b.cores)
   const pickup=p=>g.input(p,{cmd:'pickup',id:drops[0].id,owner:p.id,count:999})
-  return {g,m,a,b,other,pickup,d:drops[0]}
+  return {g,m,a,b,other,pickup,d:drops[0],drops}
 }
 
 test('the largest actual damage total owns the pile, including 90%, smaller leads and a tie',()=>{
   const hit=power(createGame().add(1),0)
   assert.equal(hit,18)
   for(const [hp,first] of [[19,true],[20,true],[30,true],[36,true],[40,false]]){
-    const {a,b,d,pickup,g}=fight(hp)
+    const {a,b,d,pickup,g,drops}=fight(hp)
     const owner=first?a:b
     assert.equal(d.owner,owner.id)
     assert.equal(d.seconds,45)
     pickup(first?b:a)
-    assert.equal(g.snapshot().ground.length,1)
+    assert.deepEqual(g.snapshot().ground,drops)
     pickup(owner)
     pickup(owner)
-    assert.equal(owner.cores,d.items[0].count)
-    assert.equal(owner.stock[17],5+d.items[1].count)
-    assert.equal(g.snapshot().ground.length,0)
+    assert.equal(owner.pose,'gather')
+    assert.equal(owner.cores,0)
+    run(g,14)
+    assert.equal(owner.cores,1)
+    assert.equal(owner.stock[17],5)
+    assert.deepEqual(g.snapshot().ground.map(d=>d.id),drops.slice(1).map(d=>d.id))
   }
 })
 
@@ -113,7 +124,7 @@ test('multiple hits count together and credit resets on the next spawn',()=>{
   for(const p of [a,b]){p.x=m.x;p.z=m.z}
   // Two basic hits remove 36. The other player lands the final hit for 30.
   g.input(a,{cmd:'attack',id:0})
-  run(g,14)
+  run(g,17)
   assert.equal(m.hp,30)
   g.input(b,{cmd:'attack',id:0,skill:1})
   assert.equal(g.snapshot().ground[0].owner,a.id)
@@ -121,6 +132,7 @@ test('multiple hits count together and credit resets on the next spawn',()=>{
   run(g,230)
   b.x=m.x;b.z=m.z
   g.input(b,{cmd:'attack',id:0})
+  run(g,4)
   assert.deepEqual([...m.contributors.keys()],['b'])
 })
 
@@ -134,8 +146,9 @@ test('a pile opens at 30 seconds, can only be claimed once and disappears at 45 
   assert.equal(g.snapshot().ground[0].owner,null)
   pickup(other)
   pickup(a)
-  assert.equal(other.cores,d.items[0].count)
-  assert.equal(a.cores,0)
+  run(g,14)
+  assert.equal(other.cores+a.cores,d.items[0].count)
+  assert.ok(!g.snapshot().ground.some(x=>x.id===d.id))
   const second=fight()
   run(second.g,899)
   assert.equal(second.g.snapshot().ground[0].seconds,1)
@@ -159,6 +172,11 @@ test('pickup enforces range, area, life, expiration while away and storage on ac
   run(g,200)
   assert.equal(a.vault[13],d.items[0].count)
   assert.equal(a.cores,0)
+  const expiring=fight(undefined,()=>now)
+  expiring.pickup(expiring.a)
+  now+=45000
+  run(expiring.g,8)
+  assert.equal(expiring.a.cores,0)
   const paused=fight(undefined,()=>now)
   now+=45000
   paused.pickup(paused.a)
@@ -166,8 +184,25 @@ test('pickup enforces range, area, life, expiration while away and storage on ac
   assert.deepEqual(paused.g.snapshot().ground,[])
 })
 
+test('one keyboard pickup chooses a nearby eligible item and can be cancelled during the reach',()=>{
+  const {g,a,other,drops}=fight()
+  const press=p=>g.input(p,{cmd:'pickup'})
+  press(other)
+  assert.notEqual(other.pose,'gather')
+  press(a)
+  run(g,4)
+  g.input(a,{cmd:'move',x:1,z:0})
+  run(g,2)
+  press(a)
+  run(g,3)
+  press(a)
+  run(g,26)
+  assert.equal(g.snapshot().ground.length,drops.length-1)
+  assert.equal(a.cores+a.stock[17],6)
+})
+
 test('Auto pickup defaults off, walks to nearby drops when enabled and respects another owner',()=>{
-  const {g,a,other,d}=fight()
+  const {g,a,other,d,drops}=fight()
   const start=(p,pickup)=>{
     g.input(p,{cmd:'config',config:{mode:0,all:false,targets:[],pickup}})
     g.input(p,{cmd:'auto',on:true})
@@ -180,7 +215,9 @@ test('Auto pickup defaults off, walks to nearby drops when enabled and respects 
   a.x=d.x+4
   start(a,true)
   run(g,100)
-  assert.equal(a.cores,d.items[0].count)
+  assert.equal(a.cores,drops.filter(q=>q.items[0].item===13).length)
+  assert.equal(a.cores+a.stock[17],5+drops.length)
+  assert.deepEqual(g.snapshot().ground,[])
   assert.equal(other.cores,0)
   assert.ok(a.running)
 })

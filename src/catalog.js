@@ -2,8 +2,11 @@ export const slots=['Headgear','Overhead-Gear','Facegear','Neckgear','Bodygear',
 export const jobs=['Beginner','Vanguard']
 export const compatible=(id,job)=>id===5||id===6?!job:id>=14?!!job:true
 export const strike=p=>p.gear.includes(14)?'thrust':p.gear.includes(15)?'slash':p.gear.includes(5)?'scan':'punch'
-// Fraction of the basic attack clip at which a hand-held blade makes contact.
-export const bladeContact={thrust:.4,slash:.5}
+// Fraction of the basic attack clip at which damage and the visual hit coincide.
+export const attackContact={thrust:.4,slash:.5,scan:.4}
+// Right and left contacts for the two successive unarmed Beginner attacks.
+export const punchContacts=[[.27,.72],[.31,.56]]
+export const basicRange=mode=>mode==='scan'?4.2:2.05
 export const starter=[3,4,5,6,7,8,9,10]
 export const items=[
   ['Orbit Shell','หมวกสำรวจชั้นบรรยากาศ','def',2],

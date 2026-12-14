@@ -1,6 +1,7 @@
 import {catalog} from './catalog.js'
 import {load,store} from './network.js'
 import {gearArt,skillArt} from './gear-art.js'
+import {hudIcon} from './icons.js'
 import {tonics} from './field.js'
 
 const $=id=>document.getElementById(id)
@@ -47,8 +48,8 @@ export function shortcuts(self,send,openAuto){
         const id=slots[k],b=document.createElement('button')
         b.className='slot'
         b.dataset.key=k
-        b.title=id==null?'ลงทะเบียน • '+k:title(id)+' • '+k+' • คลิกขวาเพื่อเปลี่ยน'
-        b.setAttribute('aria-label',b.title)
+        b.dataset.hint=id==null?'ลงทะเบียน • '+k:title(id)
+        b.setAttribute('aria-label',b.dataset.hint+' • '+k+' • คลิกขวาเพื่อเปลี่ยน')
         b.innerHTML='<kbd>'+k+'</kbd>'+(id==null?'＋':art(id))+'<span class="cool"></span><small></small>'
         b.onclick=()=>{if(!cast(k))assign(k)}
         b.oncontextmenu=e=>{e.preventDefault();assign(k)}
@@ -162,5 +163,88 @@ export function chatDock(client,self,notice){
     if(global[e.channel]&&e.kind==='chat')notice(global[e.channel]+' • '+e.text)
     if(!box.hidden)refresh()
   }
-  return {line,update}
+  function openGroup(group){
+    if(!self()?.[group]){
+      notice(group==='party'?'ยังไม่ได้เข้าร่วมปาร์ตี้':'ยังไม่ได้เข้าร่วมกิลด์')
+      return
+    }
+    tab=group
+    if(box.hidden)$('chat').click()
+    else{render();input.focus()}
+  }
+  return {line,update,openGroup}
+}
+
+const weatherNames={rain:'ฝนเบา',wind:'ลมแรง',snow:'หิมะ',clear:'โปร่ง'}
+export const currency=n=>(n??0).toLocaleString('en-US')
+
+export function fieldTools(){
+  const more=$('more'),extra=$('extra')
+  function expand(open){
+    more.setAttribute('aria-expanded',open)
+    more.setAttribute('aria-label',open?'ย่อทางลัด':'ขยายทางลัด')
+    extra.hidden=!open
+  }
+  more.onclick=()=>{
+    expand(extra.hidden)
+    store('shortcutsOpen',!extra.hidden)
+  }
+  expand(load('shortcutsOpen',false))
+  document.querySelectorAll('[data-art]').forEach(b=>b.insertAdjacentHTML('afterbegin',hudIcon(b.dataset.art)))
+  const orbit=$('orbitIcon'),weather=$('weatherIcon')
+  function setSymbol(el,key,name){
+    if(el.dataset.kind===key)return
+    el.dataset.kind=key
+    el.innerHTML=hudIcon(key)
+    el.dataset.hint=name
+  }
+  let lastPhase,turns=0,previous
+  return sky=>{
+    if(sky.remaining===previous?.remaining&&sky.night===previous.night&&sky.weather===previous.weather)return
+    previous=sky
+    const phase=sky.night?'กลางคืน':'กลางวัน'
+    setSymbol(orbit,sky.night?'moon':'sun',phase)
+    setSymbol(weather,sky.weather,weatherNames[sky.weather])
+    if(lastPhase&&lastPhase!==phase)turns++
+    lastPhase=phase
+    const angle=360*(turns+1-sky.remaining/1800)-90
+    orbit.style.transform='rotate('+angle+'deg) translateY(calc(-1 * var(--radius))) rotate('+(-angle)+'deg)'
+    $('radar').setAttribute('aria-label','แผนที่ • '+phase+' • '+weatherNames[sky.weather])
+  }
+}
+
+// Popovers stay above both the world HUD and a modal tablet without stealing clicks.
+export function hoverNames(){
+  const tip=$('hoverName')
+  let pointer,active
+  const clear=()=>{
+    if(active)tip.hidePopover()
+    active=pointer=null
+  }
+  addEventListener('pointermove',e=>{
+    if(e.pointerType==='mouse'&&!e.buttons)pointer={x:e.clientX,y:e.clientY}
+    else clear()
+  })
+  addEventListener('pointerdown',clear)
+  addEventListener('blur',clear)
+  document.addEventListener('pointerleave',clear)
+  return ore=>{
+    if(!pointer)return
+    const {x,y}=pointer
+    const el=document.elementFromPoint(x,y)
+    const hovered=el?.closest('[data-hint],[data-art]')
+    const name=hovered?.dataset.hint??hovered?.getAttribute('aria-label')??(el===$('game')?ore:null)
+    if(!name){
+      if(active)tip.hidePopover()
+      active=null
+      return
+    }
+    if(active!==name){
+      tip.textContent=name
+      if(!active)tip.showPopover()
+      active=name
+    }
+    tip.style.left=Math.max(5,Math.min(innerWidth-tip.offsetWidth-5,x+14))+'px'
+    tip.style.top=(y>tip.offsetHeight+20?y-tip.offsetHeight-12:y+19)+'px'
+  }
 }

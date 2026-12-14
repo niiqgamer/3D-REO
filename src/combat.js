@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {bladeContact} from './catalog.js'
+import {attackContact,punchContacts} from './catalog.js'
 import {loft} from './forms.js'
 import {hipHeight} from './explorer-rig.js'
 const gold='#f5ae51',navy='#413754',milk='#ffecca',cyan='#81faff'
@@ -30,7 +30,7 @@ export function mineralKit(t,has){
 // Blend load, extension and follow-through in clip time. The wrist stays
 // attached to the hand, so the blade tip always follows the actual skeleton.
 export function bladePose(mode,u,set,b,f){
-  const slash=mode==='slash',contact=bladeContact[mode]
+  const slash=mode==='slash',contact=attackContact[mode]
   const smooth=(a,z)=>T.MathUtils.smoothstep(u,a,z)
   const wind=slash?.3:.21
   const load=smooth(0,wind)-smooth(wind,contact)
@@ -66,7 +66,56 @@ export function bladePose(mode,u,set,b,f){
   return step
 }
 
-export function combatPose(mode,u,set,b,f){
+// Raise the scanner close to the shoulder, extend, brace briefly and lower it.
+export function readerPose(u,set,b,f){
+  const smooth=(a,z)=>T.MathUtils.smoothstep(u,a,z)
+  const fire=attackContact.scan
+  const lift=smooth(0,.23)-smooth(.66,1)
+  const reach=smooth(.14,fire)-smooth(.68,.98)
+  const kick=smooth(fire,.49)-smooth(.49,.64)
+  const step=smooth(.02,fire)-smooth(.68,1)
+  const yaw=.32*reach-.13*lift
+  b.hip.position.z=T.MathUtils.lerp(b.hip.position.z,.12*reach-.04*kick,f)
+  b.hip.position.y=T.MathUtils.lerp(b.hip.position.y,hipHeight-.002-.064*lift,f)
+  set('hip')
+  set('chest',.03+.075*reach-.065*kick,yaw,-.035*lift)
+  set('head',-.08+.18*reach,-yaw,.035*lift)
+  set('arm-1',-.02-.35*lift-.88*reach+.12*kick,0,-.25+.2*reach)
+  set('elbow-1',-.18-1.26*lift+1.2*reach-.23*kick,0,.06+.09*reach)
+  set('hand-1',-.07*lift+.24*reach,-.13+.11*reach)
+  set('grip-1',0,0,.83)
+  set('arm1',.03+.26*reach,0,.25+.18*lift)
+  set('elbow1',-.18-.98*lift,0,-.07)
+  set('hand1',0,.14,-.23*lift)
+  set('grip1',0,0,-.09-.5*lift)
+  return step
+}
+
+export function comboPose(step,u,set,b,f){
+  const [r,l]=punchContacts[step]
+  const smooth=(a,z)=>T.MathUtils.smoothstep(u,a,z)
+  const guard=smooth(0,.14)-smooth(.8,1)
+  const width=step?.19:.27
+  const extend=at=>smooth(at-width,at)-smooth(at,at+width)
+  const right=extend(r),left=extend(l)
+  const turn=(right-left)*(step?.35:.52)
+  const lean=(right+left)*(step?.15:.24)
+  b.hip.position.y=T.MathUtils.lerp(b.hip.position.y,hipHeight-.14*guard-.16*lean,f)
+  b.hip.position.z=T.MathUtils.lerp(b.hip.position.z,.08*guard+lean,f)
+  set('hip')
+  set('chest',.03+lean,turn,.07*(right-left))
+  set('head',-.11-lean*.78,-turn*.84)
+  for(const s of [-1,1]){
+    const reach=s<0?right:left
+    set('arm'+s,-.28*guard-1.16*reach,0,s*(.24+.21*guard-.46*reach))
+    set('elbow'+s,-.19-1.54*guard+1.58*reach,-s*.23*(guard-reach),-s*.19*(guard-reach))
+    set('hand'+s,0,s*(.14+.3*guard-.48*reach),-s*.29*(guard-reach))
+    set('grip'+s,0,0,-s*(.09+.98*guard))
+  }
+  return guard
+}
+
+export function punchPose(u,set,b,f){
   const smooth=(a,z)=>T.MathUtils.smoothstep(u,a,z)
   const load=smooth(0,.23)-smooth(.23,.47)
   const reach=smooth(.19,.45)-smooth(.57,.98)
@@ -80,7 +129,7 @@ export function combatPose(mode,u,set,b,f){
   set('hand1',0,.61*guard,-.49*guard)
   set('arm-1',.311*load-1.493*reach,-.208*reach,-.222-.246*load)
   set('elbow-1',-.36-1.171*load+.258*reach,.153,0)
-  set('hand-1',mode==='scan'?1.22*reach:0,.04,0)
+  set('hand-1',0,.04,0)
   set('thigh-1',-.056-.584*reach,0,-.14)
   set('shin-1',.094+.49*reach)
   set('thigh1',.22*reach,0,.168)
@@ -89,7 +138,6 @@ export function combatPose(mode,u,set,b,f){
 
 const trails={
   slash:new T.RingGeometry(2.66,3.21,24,1,-Math.PI/2,1.22),
-  scan:new T.RingGeometry(.447,.522,28),
   punch:new T.RingGeometry(.387,.479,16)
 }
 const colors=[],positions=trails.slash.attributes.position
@@ -102,16 +150,22 @@ for(let i=0;i<positions.count;i++){
 trails.slash.setAttribute('color',new T.Float32BufferAttribute(colors,4))
 export function impact(actor,action,u){
   const k=actor.mode
-  if(k==='thrust')return
-  const slash=k==='slash',w=slash?(u-.32)/.34:(u-.15)/.705
+  if(k==='thrust'||k==='scan')return
+  const slash=k==='slash'
+  let w=slash?(u-.32)/.34:(u-.15)/.705,hand=actor.bones['hand-1']
+  if(k==='punch'&&actor.punchStep!=null){
+    const [r,l]=punchContacts[actor.punchStep],second=u>(r+l)/2
+    if(second)hand=actor.bones.hand1
+    w=.45+(u-(second?l:r))/(actor.punchStep?.24:.36)
+  }
   if(action!=='attack'||w<=0||w>=1){if(actor.trace)actor.trace.visible=false;return}
   if(!actor.trace){
     const ink=new T.MeshBasicMaterial({color:k==='punch'?'#ffeac0':'#9fffff',
       vertexColors:slash,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending})
     actor.trace=new T.Mesh(trails[k],ink)
-    actor.bones['hand-1'].add(actor.trace)
   }
   const trace=actor.trace
+  if(trace.parent!==hand)hand.add(trace)
   trace.visible=true
   trace.material.opacity=.65*Math.sin(w*Math.PI)
   if(slash){
@@ -119,9 +173,8 @@ export function impact(actor,action,u){
     trace.position.set(0,1.37,.023)
     trace.rotation.y=-Math.PI/2
   }else{
-    const pulse=k==='scan'
-    trace.position.set(0,pulse?0:-.283-w*.721,pulse?.46+w*.591:.03)
-    trace.rotation.x=pulse?.12:1.57
+    trace.position.set(0,-.283-w*.721,.03)
+    trace.rotation.x=1.57
     trace.scale.setScalar(.27+w*1.798)
   }
 }

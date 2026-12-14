@@ -1,7 +1,7 @@
 import {createView} from './render.js'
 import {damageLabel} from './damage-label.js'
 import {defaultZoom,snapZoom,zoomStep} from './zoom.js'
-import {applyIcons,icon} from './icons.js'
+import {applyIcons} from './icons.js'
 import {connect,load} from './network.js'
 import {dist,safe,LAB,portals} from './world.js'
 import {pointers} from './pointers.js'
@@ -11,12 +11,13 @@ import {maxHP,XP} from './game.js'
 import {map} from './map.js'
 import {gearArt} from './gear-art.js'
 import {dropSeconds,privateSeconds} from './ground.js'
-import {shortcuts} from './hud.js'
+import {shortcuts,fieldTools,hoverNames,currency} from './hud.js'
 import {maxSP,skillXP,favored} from './field.js'
 import {panels,$} from './panels.js'
 import {wardrobe} from './wardrobe.js'
 
 applyIcons()
+const updateSky=fieldTools(),updateHint=hoverNames()
 let view
 try{
   view=createView($('game'))
@@ -111,15 +112,6 @@ function event(e){
 function chooseAction(p){
   if(p.dead||p.mining!=null)return null
   if(p.sit)return {cmd:'tentApp',text:'แต่งเต็นท์'}
-  if(!p.area){
-    let pile,range=2.1
-    for(const d of client.state.ground??[]){
-      if(d.owner!=null&&d.owner!==p.id)continue
-      const distance=dist(p,d)
-      if(distance<range){pile=d;range=distance}
-    }
-    if(pile)return {cmd:'pickup',id:pile.id,text:'เก็บของ'}
-  }
   const gate=portals[p.area]
   if(dist(p,gate)<5)return {cmd:'go',x:gate.x,z:gate.z,text:'ไป '+catalog.maps[1-p.area].name}
   const n=client.state.nodes.find(n=>!n.time&&dist(n,p)<2.07)
@@ -288,17 +280,18 @@ addEventListener('keydown',e=>{
   if(e.repeat)return
   if(e.code==='Space'){e.preventDefault();combat(0,self().selected??undefined);return}
   if(e.code==='Escape'&&!$('chatBox').hidden){$('chat').click();return}
-  const btn={KeyX:'sit',KeyB:'bag',KeyK:'skills',KeyM:'radar',KeyC:'profile',Enter:'chat',Escape:'settings',KeyF:'action'}[e.code]
+  if(e.code==='KeyZ'){e.preventDefault();send({cmd:'pickup'});return}
+  const btn={KeyX:'sit',KeyB:'bag',KeyV:'skills',KeyN:'quest',KeyM:'party',Comma:'guild',KeyC:'character',Enter:'chat',Escape:'settings',KeyF:'action'}[e.code]
   if(btn){e.preventDefault();$(btn).click()}
 })
 addEventListener('keyup',e=>{if(down.delete(e.code))move()})
 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
 let sat=false
 function hud(p){
+  const narrow=touch||innerWidth<740
   if(!started){
     $('load').hidden=true
     $('hud').hidden=false
-    $('tip').innerHTML=touch?'แตะพื้นเพื่อเดิน หรือใช้จอยซ้าย':'<kbd>W A S D</kbd> เดิน &nbsp; <kbd>Shift</kbd> วิ่ง &nbsp; · &nbsp; คลิกพื้นเพื่อไปที่จุดนั้น'
     started=true
     hintTime=performance.now()
   }
@@ -307,14 +300,20 @@ function hud(p){
     if(client.mode==='solo'&&location.protocol!=='file:')notice('โหมดเล่นคนเดียว')
     lastMode=client.mode
   }
+  if($('tip').dataset.narrow!==String(narrow)){
+    $('tip').dataset.narrow=narrow
+    $('tip').innerHTML=narrow?'แตะพื้นเพื่อเดิน หรือใช้จอยซ้าย':'<kbd>W A S D</kbd> เดิน &nbsp; <kbd>Shift</kbd> วิ่ง &nbsp; · &nbsp; คลิกพื้นเพื่อไปที่จุดนั้น'
+  }
   $('tip').style.opacity=p.walk>.25||p.sit||performance.now()-hintTime>17000?0:1
   text('playerName',p.name)
   text('jobName',jobs[p.job])
   bar.update(p)
+  const target=hover&&!orbit&&!$('panel').open&&pickAt(hover.x,hover.y)
+  updateHint(target?.item!=null?catalog.items[target.item].name:null)
   if((hover||orbit)&&!$('panel').open){
-    const target=hover&&pickAt(hover.x,hover.y)
     cursor(orbit?'rotate':target?.hp?'enemy':target&&target!==LAB?'loot':'hand',performance.now())
   }else cursor('hand',0)
+  text('cash',currency(client.wallet?.scandium))
   text('lv','Base Lv. '+p.lv)
   text('skillLevel','Skill Lv. '+p.skillLevel)
   text('hp',Math.ceil(p.hp)+' / '+maxHP(p.lv))
@@ -342,11 +341,8 @@ function hud(p){
     text('affinity',(spec.nocturnal?'☾':'☀')+(favored(spec,sky)?' ATK +10%':' ATK −10%'))
     $('target').querySelector('i').style.width=m.hp/m.max*100+'%'
   }
-  const weather={rain:'ฝนเบา',wind:'ลมแรง',snow:'หิมะ',clear:'โปร่ง'}
-  text('sky',(sky.night?'☾ กลางคืน':'☀ กลางวัน')+'  '+Math.floor(sky.remaining/60)+':'+String(sky.remaining%60).padStart(2,'0')+'  •  '+weather[sky.weather])
-  text('qtitle',catalog.quests[0].name)
-  text('qcount',Math.min(p.stone,catalog.quests[0].goal)+'/'+catalog.quests[0].goal)
-  text('qdesc',p.stone<catalog.quests[0].goal?catalog.quests[0].objective:'ส่งหินที่ศูนย์วิจัย')
+  updateSky(sky)
+  $('quest').classList.toggle('ready',catalog.quests.some(q=>p[q.field]>=q.goal))
   text('location',catalog.maps[p.area].name)
   $('location').dataset.zone=safe(p)?'base':'wild'
   $('sp').hidden=p.sp===0
@@ -354,7 +350,7 @@ function hud(p){
   if(p.sit!==sat){
     sat=p.sit
     $('sit').setAttribute('aria-label',sat?'ออกจากเต็นท์':'กางเต็นท์พักฟื้น')
-    $('sit').innerHTML=icon(sat?'stand':'sit')+'<kbd>X</kbd>'
+    $('sit').setAttribute('aria-pressed',sat)
   }
   action=chooseAction(p)
   $('action').hidden=!action
@@ -367,8 +363,8 @@ function hud(p){
   $('respawn').hidden=!p.dead
   if(p.dead)text('respawn','กำลังกลับฐานใน '+Math.ceil(p.dead)+' วินาที')
   map($('minimap'),client.state,p,o.yaw)
-  const mapRadius=$('minimap').offsetWidth*.48
-  $('north').style.transform='translate('+Math.sin(o.yaw)*mapRadius+'px,'+(1-Math.cos(o.yaw))*mapRadius+'px)'
+  const mapRadius=$('minimap').offsetWidth*.36
+  $('north').style.transform='translate('+Math.sin(o.yaw)*mapRadius+'px,'+(-Math.cos(o.yaw))*mapRadius+'px)'
   menu.update()
 }
 function showPile(d,p,placed){
@@ -377,9 +373,9 @@ function showPile(d,p,placed){
   let button=node.firstElementChild
   if(!button){
     button=document.createElement('button')
-    button.innerHTML='<small></small><span>'+d.items.map(({item,count})=>
-      '<i>'+gearArt(item)+(count>1?'<b>×'+count+'</b>':'')+'</i>').join('')+'</span>'
-    button.title=d.items.map(({item,count})=>catalog.items[item].name+' × '+count).join(' • ')
+    const item=d.items[0].item
+    button.innerHTML='<small></small><span>'+gearArt(item)+'</span>'
+    button.dataset.hint=catalog.items[item].name
     button.onclick=()=>{
       if(button.dataset.state==='locked')notice('สงวนสิทธิ์ให้ผู้ทำดาเมจสูงสุด • '+button.firstChild.textContent)
       else send({cmd:'pickup',id:d.id})
@@ -388,16 +384,19 @@ function showPile(d,p,placed){
   }
   // Move just the clickable marker when the hero or another pile obscures it.
   const pt=view.place(d.x,d.z,.05)
-  const row=placed.filter(box=>pt.y>=box.top&&pt.y<=box.bottom)
-  const free=x=>row.every(box=>Math.abs(x-box.x)>=box.gap)
-  let x=pt.x
-  if(!free(x)){
+  let x=pt.x,y=pt.y
+  // Use a second row if a small viewport cannot fit every drop side by side.
+  for(const dy of [0,60,-60,120,-120]){
+    const row=placed.filter(box=>pt.y+dy>=box.top&&pt.y+dy<=box.bottom)
+    const free=v=>row.every(box=>Math.abs(v-box.x)>=box.gap)
+    if(free(pt.x)){y=pt.y+dy;break}
     const sides=row.flatMap(box=>[box.x-box.gap-1,box.x+box.gap+1])
-    x=sides.filter(v=>v>=42&&v<=innerWidth-42&&free(v))
-      .sort((a,b)=>Math.abs(a-pt.x)-Math.abs(b-pt.x))[0]??x
+    const next=sides.filter(v=>v>=42&&v<=innerWidth-42&&free(v))
+      .sort((a,b)=>Math.abs(a-pt.x)-Math.abs(b-pt.x))[0]
+    if(next!==undefined){x=next;y=pt.y+dy;break}
   }
-  placed.push({x,top:pt.y-58,bottom:pt.y+58,gap:82})
-  node.style.translate=Math.round(x-pt.x)+'px'
+  placed.push({x,top:y-58,bottom:y+58,gap:82})
+  node.style.translate=Math.round(x-pt.x)+'px '+Math.round(y-pt.y)+'px'
   const state=d.owner==null?'public':d.owner===p.id?'mine':'locked'
   if(button.dataset.state!==state||button.dataset.seconds!==String(d.seconds)){
     button.dataset.state=state
@@ -405,7 +404,7 @@ function showPile(d,p,placed){
     const seconds=state==='public'?d.seconds:d.seconds-dropSeconds+privateSeconds
     const status=state==='locked'?'รอ':state==='mine'?'ของเรา':'ทุกคน'
     button.firstChild.textContent=status+' · '+seconds+' วิ'
-    button.setAttribute('aria-label',button.title+' • '+status+' '+seconds+' วินาที')
+    button.setAttribute('aria-label',button.dataset.hint+' • '+status+' '+seconds+' วินาที')
   }
   return key
 }

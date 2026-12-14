@@ -12,7 +12,6 @@
 <link rel="stylesheet" href="public/v3.css">
 <link rel="stylesheet" href="public/field.css">
 <link rel="stylesheet" href="public/wardrobe.css">
-<link rel="stylesheet" href="public/wardrobe.css">
 </head>
 <body>
 <canvas id="game" aria-label="Rara Earth Online"></canvas>
@@ -90,27 +89,31 @@
       <span class="stats">
         <span class="identity"><strong id="playerName">REO</strong><small id="jobName">Beginner</small></span>
         <span class="gauge health"><i></i><b>HP</b><span id="hp">100 / 100</span></span>
-        <span class="gauge energy"><i></i><b>SP</b><span id="energy"></span></span><span id="buffs" hidden></span>
+        <span class="gauge energy"><i></i><b>SP</b><span id="energy"></span></span>
+        <span class="balance"><img src="public/tablet-scandium.png" alt=""><b id="cash"></b> Scandium</span>
+        <span id="buffs" hidden></span>
       </span>
     </button>
   </aside>
   <aside id="right">
-    <nav id="tools">
-      <button class="paper circle" id="settings" aria-label="ตั้งค่าและวิธีเล่น" data-icon="settings"></button>
-      <button class="paper circle" id="bag" aria-label="กระเป๋า" data-icon="bag"><kbd>B</kbd></button>
-      <button class="paper circle" id="skills" aria-label="สกิล" data-icon="skills"><kbd>K</kbd><span id="sp" hidden></span></button>
-      <button class="paper circle" id="sit" aria-label="กางหรือเก็บเต็นท์" data-icon="sit"><kbd>X</kbd></button>
+    <nav id="tools" aria-label="ทางลัด">
+      <button class="paper circle" id="sit" aria-label="กางเต็นท์พักฟื้น" data-art="tent"><kbd>X</kbd></button>
+      <button class="paper circle" id="more" aria-label="ขยายทางลัด" aria-controls="extra" aria-expanded="false" data-art="menu"></button>
+      <button class="paper circle" id="bag" aria-label="Inventory" data-art="bag"><kbd>B</kbd></button>
+      <button class="paper circle" id="settings" aria-label="Settings" data-art="settings"><kbd>Esc</kbd></button>
     </nav>
     <button id="radar" aria-label="แผนที่">
       <canvas id="minimap" width="336" height="336"></canvas>
+      <span id="weatherIcon"></span><span id="orbitIcon"></span>
       <b id="north">N</b><strong id="location"></strong>
     </button>
-    <div id="sky" class="glass"></div>
-    <button id="quest" class="glass">
-      <span class="qgem" data-icon="crystal"></span>
-      <span><strong id="qtitle"></strong><span id="qdesc"></span></span>
-      <b id="qcount"></b><span class="arrow" data-icon="next"></span>
-    </button>
+    <nav id="extra" aria-label="ทางลัดเพิ่มเติม" hidden>
+      <button class="paper circle" id="character" aria-label="Character Info" data-art="character"><kbd>C</kbd></button>
+      <button class="paper circle" id="skills" aria-label="Skills" data-art="skills"><kbd>V</kbd><span id="sp" hidden></span></button>
+      <button class="paper circle" id="quest" aria-label="Quests" data-art="quest"><kbd>N</kbd></button>
+      <button class="paper circle" id="party" aria-label="Party" data-art="party"><kbd>M</kbd></button>
+      <button class="paper circle" id="guild" aria-label="Guild" data-art="guild"><kbd>,</kbd></button>
+    </nav>
   </aside>
   <section id="target" class="glass" hidden>
     <div class="row"><strong id="monsterName"></strong><small id="monsterElement" class="elementTag"></small></div>
@@ -146,6 +149,7 @@
   <div id="respawn" hidden></div>
 </main>
 <dialog id="panel"><div class="title"><h2></h2><button id="close" aria-label="ปิด" data-icon="close"></button></div><div id="body"></div></dialog>
+<div id="hoverName" role="tooltip" popover="manual"></div>
 <script src="public/reo.js"></script>
 </body>
 </html>

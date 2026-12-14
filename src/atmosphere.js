@@ -174,7 +174,24 @@ export function environment(world,key){
   const motes=cloud(280,0xffe697,moteDiameter),snow=cloud(520,0xeefaff,7),wind=cloud(48,0xbdf9ff,1,true),rain=cloud(450,0x9ddfff,1,true)
   const dayFog=new T.Color(0x8380a9),nightFog=new T.Color(0x42497f)
   const day=new T.Color(0xffdfc9),moon=new T.Color(0x8ca7ff)
+  // One soft pool for the local explorer. Keep it independent of weather particles.
+  const lamp=new T.PointLight(0xffe1ad,0,5.9,2)
+  const pool=new T.Mesh(new T.PlaneGeometry(7.6,7.6),new T.MeshBasicMaterial({
+    map:softSpot(),color:0xffd4a1,transparent:true,depthWrite:false,blending:T.AdditiveBlending
+  }))
+  pool.rotation.x=-Math.PI/2
+  world.add(lamp,pool)
   let shade
+  const ahead=new T.Vector3()
+  function followLamp(shade,p,dt){
+    const strength=p.dead?0:shade
+    ahead.set(p.x+.56*Math.sin(p.yaw),4.08,p.z+.56*Math.cos(p.yaw))
+    lamp.position.lerp(ahead,lamp.position.distanceToSquared(ahead)>9?1:1-Math.exp(-dt*14))
+    lamp.intensity=strength*5.1
+    pool.position.set(lamp.position.x,.045,lamp.position.z)
+    pool.visible=strength>.001
+    pool.material.opacity=.22*strength
+  }
   return (p,state,t,dt,options)=>{
     const {night,weather}=state
     const target=night?1:0
@@ -182,6 +199,7 @@ export function environment(world,key){
     key.color.lerpColors(day,moon,shade)
     key.intensity=(weather==='rain'?1.37:1.77)-shade*.68
     sky.intensity=1.47-shade*.7
+    followLamp(shade,p,dt)
     world.fog.color.lerpColors(dayFog,nightFog,shade)
     town.visible=!!p.area
     if(p.area)for(const {x,z,batch} of town.userData.districts){

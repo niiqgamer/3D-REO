@@ -32,3 +32,9 @@ export function icon(name){
 export function applyIcons(){
   document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)))
 }
+
+const hudAtlas=['tent','menu','bag','settings','character','skills','quest','party','guild','sun','moon','wind','clear','rain','snow','palette']
+export function hudIcon(name){
+  const index=hudAtlas.indexOf(name)
+  return `<span aria-hidden="true" class="hudIcon" style="background-position:${(index%4)*100/3}% ${Math.floor(index/4)*100/3}%"></span>`
+}

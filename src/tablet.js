@@ -1,13 +1,14 @@
 import {catalog,bonus,statNames,power,stats,jobs,attackElement} from './catalog.js'
 import {elements,elementScale} from './elements.js'
 import {maxHP,XP} from './game.js'
-import {icon} from './icons.js'
+import {currency} from './hud.js'
+import {icon,hudIcon} from './icons.js'
 import {inventory} from './inventory.js'
 import {maxSP,skillXP} from './field.js'
-import {glove,skillArt,elementTag} from './gear-art.js'
+import {tabletHands,skillArt,elementTag} from './gear-art.js'
 
 const $=id=>document.getElementById(id)
-import {load} from './network.js'
+import {load,store} from './network.js'
 const tabs=['Inventory','Stats','Quests','Skills']
 const titles=['Inventory','Stats','Research log','Skills']
 const tabletIcon=name=>`<img class="tablet-icon" src="public/tablet-${name}.png" alt="" draggable="false">`
@@ -33,7 +34,7 @@ export function tablet({view,client,self,close,navigate}){
     $('career').textContent=jobs[p.job]
     $('owner').textContent=p.name
     $('level').textContent='Lv. '+p.lv
-    for(const key of ['scandium','yttrium'])$(key).textContent=(client.wallet?.[key]??0).toLocaleString('en-US')
+    for(const key of ['scandium','yttrium'])$(key).textContent=currency(client.wallet?.[key])
     if($('mana'))$('mana').textContent=Math.floor(p.energy)+' / '+maxSP(p.lv)
     if($('life'))$('life').textContent=Math.ceil(p.hp)+' / '+maxHP(p.lv)
   }
@@ -121,12 +122,19 @@ export function tablet({view,client,self,close,navigate}){
     if(signature(self())!==stamp)drawTab()
   }
   function open(start=0){
-    $('panel').dataset.theme=load('tabletTheme',0)
+    const themes=['ลาเวนเดอร์','ฟ้าทะเล','มิ้นต์','กุหลาบ','อำพัน','กรมท่า','พลัมลายจุด','มิ้นต์ลายทาง',
+      'ดินเผา','สนทะเล','ไอริส','หมอกคราม','วงโคจร','ตารางหมากรุก','คลื่นทราย','หมู่ดาว']
+    const theme=load('tabletTheme',0)
+    $('panel').dataset.theme=theme
     $('body').innerHTML=`
-    ${glove(false)}${glove(true)}
+    ${tabletHands}
     <div class="case"><div class="screen">
-      <header><h2><img src="public/reo.svg" alt="">My Tablet</h2>
-      <nav>${tabs.map((t,i)=>`<button data-tab="${i}">${tabletIcon(t.toLowerCase())}${t}</button>`).join('')}</nav>
+      <header><h2><img src="public/reo.svg" alt="">My Tablet<button id="skinPicker" aria-label="สีและลายแท็บเล็ต" data-hint="สีและลายแท็บเล็ต" popovertarget="skins">${hudIcon('palette')}</button></h2>
+      <section id="skins" popover="auto" aria-label="สีและลายแท็บเล็ต">
+        <strong>สีและลายแท็บเล็ต</strong>
+        <div class="themes">${themes.map((name,i)=>`<button data-theme="${i}" aria-pressed="${i===theme}">${name}</button>`).join('')}</div>
+      </section>
+      <nav>${tabs.map((t,i)=>`<button data-tab="${i}">${hudIcon(['bag','character','quest','skills'][i])}${t}</button>`).join('')}</nav>
       <button id="sleep" aria-label="ปิดแท็บเล็ต">${icon('close')}</button></header>
       <div class="readings">
         <section class="bio">
@@ -134,10 +142,24 @@ export function tablet({view,client,self,close,navigate}){
           <div class="studio"><canvas id="studio" width="530" height="780"></canvas>
           <div id="mounts"></div></div>
         </section>
-        <section id="readout"><div class="readout-title row"><h3 id="sectionTitle"></h3><div id="wallet">${['Scandium','Yttrium'].map(name=>`<div title="${name}">${tabletIcon(name.toLowerCase())}<span>${name}</span><b id="${name.toLowerCase()}"></b></div>`).join('')}</div></div>
+        <section id="readout"><div class="readout-title row"><h3 id="sectionTitle"></h3><div id="wallet">${['Scandium','Yttrium'].map(name=>`<div>${tabletIcon(name.toLowerCase())}<b id="${name.toLowerCase()}"></b> <span>${name}</span></div>`).join('<i aria-hidden="true">|</i>')}</div></div>
         <div id="pageContent"></div></section>
       </div>
     </div></div>`
+    const skins=$('skins')
+    skins.onbeforetoggle=e=>{
+      if(e.newState!=='open')return
+      const rect=$('skinPicker').getBoundingClientRect()
+      skins.style.left=Math.max(10,Math.min(innerWidth-356,rect.left-16))+'px'
+      skins.style.top=rect.bottom+7+'px'
+    }
+    skins.onclick=e=>{
+      const pick=e.target.closest('button[data-theme]')
+      if(!pick)return
+      store('tabletTheme',Number(pick.dataset.theme))
+      $('panel').dataset.theme=pick.dataset.theme
+      for(const b of skins.querySelectorAll('button'))b.setAttribute('aria-pressed',b===pick)
+    }
     bag.bind()
     opt.angle=0
     opt.studio=true
