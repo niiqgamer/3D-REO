@@ -22,6 +22,16 @@ export const droidRanks=[1,2,3,4,5,1,1,2,3,4]
 export const starterStock={17:5,18:5,19:2,20:3,21:1}
 
 export const maxModel=50
+export const droidShells=['Prism','Classic']
+export const droidColors=[
+  // Save order is fixed. Light, body and shadow stops for each crystal.
+  {name:'มุก',light:'#c3ffff',tint:'#f2f6ff',deep:'#9284ff',trim:'#ffbe39'},
+  {name:'ฟ้า',light:'#83ffff',tint:'#17bcff',deep:'#3834df'},
+  {name:'ม่วง',light:'#ffbbff',tint:'#b469ff',deep:'#5118bf'},
+  {name:'ชมพู',light:'#ffd1ad',tint:'#ff529c',deep:'#bb106e'},
+  {name:'ทอง',light:'#fff9a2',tint:'#ffb51a',deep:'#ed5015',trim:'#ff991c'},
+  {name:'มิ้นต์',light:'#ceff93',tint:'#32efb2',deep:'#008299'}
+]
 export const maxShare=20
 export const droidXP=model=>100+50*(model-1)
 // One dig cycle costs 1% battery, so a full battery digs for about 16.7 minutes.
@@ -116,6 +126,8 @@ export function droidState(raw){
   const model=int(d.model,1,maxModel,1)
   return {
     name:droidName(d.name)??defaultName,
+    shell:droidShells.includes(d.shell)?d.shell:'Prism',
+    color:int(d.color,0,droidColors.length-1,0),
     model,
     exp:model>=maxModel?0:Math.max(0,Math.min(droidXP(model)-1,Number.isFinite(d.exp)?Math.floor(d.exp):0)),
     share:int(d.share,0,maxShare,0),

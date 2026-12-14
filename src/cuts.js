@@ -5,7 +5,52 @@ export const masterCuts=[
   'Buzz','Wave fade','Swoop','Curtains','Ripple','Short locs','Bangs bob',
   'Silk bob','Feather','Cascade','High pony','Siren','Cloud','Gold locs'
 ]
-export const cuts=[...originalCuts,...masterCuts]
+// Meshy wigs from models/hairs, in the same order as src/wigs.js.
+export const firstWigCut=firstMasterCut+masterCuts.length
+export const wigCuts=[
+  'Wavy Bob','Soft Locs','Blunt Bob','Long Fringe','Layer Shag','Windswept',
+  'Side Braid','Low Pony','Messy Bun','Long Layers','Long Waves','Quiff'
+]
+export const cuts=[...originalCuts,...masterCuts,...wigCuts]
+// Retired cuts keep their IDs so old saves still draw, but leave the menus:
+// Tide, Breeze, Curtains and Cloud.
+export const retiredCuts=new Set([5,8,13,22])
+export const cutChoices=cuts.map((_,i)=>i).filter(i=>!retiredCuts.has(i))
+// Hair colours as [root shade, base, tip highlight, name]. Saved hairId
+// values index this list: add new colours at the end.
+export const hairPalette=[
+  ['#523461','#6e4a85','#9f70c1','ม่วง'],['#222741','#353958','#534c77','กรมท่า'],['#b16836','#f69649','#ffd073','ส้ม'],
+  ['#16131c','#29242f','#4d4659','ดำ'],['#3d2418','#5e3a26','#8f5f3f','น้ำตาล'],['#7a4a26','#a8703f','#d9a46b','คาราเมล'],
+  ['#b0853a','#e2bd6a','#fbe8ab','บลอนด์'],['#6e1f22','#a8343a','#e3635f','แดง'],['#b0506f','#e88aa8','#ffc6d8','ชมพู'],
+  ['#2e5f96','#4f93d1','#a1d5f6','ฟ้า'],['#2d7468','#4fb39f','#a8e9d6','มิ้นต์'],['#6f7486','#a9aec0','#e8ebf3','เงิน'],
+  ['#4a1426','#7d2442','#b8506e','ไวน์'],['#14513a','#1f7f58','#5cc195','มรกต'],['#7c68ae','#ad97e0','#e2d6fb','ลาเวนเดอร์']
+]
+export const hairColors=hairPalette.length
+// Eye colours as [iris, name], in the same order and names as the hair
+// colours so the two rows line up. Saved eyeColor values index this list:
+// add new colours at the end.
+export const eyePalette=[
+  ['#8457cf','ม่วง'],['#34508f','กรมท่า'],['#e07a2e','ส้ม'],['#2f2633','ดำ'],['#6b3a2c','น้ำตาล'],['#b0702e','คาราเมล'],
+  ['#d6a531','ทอง'],['#c8384a','แดง'],['#e06fa3','ชมพู'],['#3f8fe0','ฟ้า'],['#35b0a0','มิ้นต์'],['#8a93a8','เงิน'],
+  ['#8c2645','ไวน์'],['#1f8a5e','มรกต'],['#a58be0','ลาเวนเดอร์']
+]
+export const eyeColors=eyePalette.length
+// Skin tones and explorer suit colours. Saved skin and suit values index
+// these lists: add new entries at the end. skinOrder lists them light to
+// dark for the menus. Suit colours: top, trousers, boots, accent.
+export const skins=['#edaf90','#b97453','#754337','#ffd2ac','#f7c9b0','#d8946a','#4e2a23']
+export const skinNames=['พีช','น้ำผึ้ง','น้ำตาลเข้ม','ครีม','ชมพูอ่อน','แทน','โกโก้']
+export const skinOrder=[3,4,0,5,1,2,6]
+export const outfits=[
+  ['#f1e2cc','#e98a52','#c45f37','#f2b744'],
+  ['#58c5db','#33749b','#abedea','#ff916c'],
+  ['#9c83e7','#635290','#d8c0ff','#ffd97e'],
+  ['#f6bc4e','#cc7138','#ffe199','#6cdbdf'],
+  ['#74c98f','#2f7457','#c9f0b8','#ffb15e'],
+  ['#f39cbc','#b75482','#ffe0ea','#8fd8ff'],
+  ['#4a4458','#2a2733','#8be0d0','#ff8a6a']
+]
+export const outfitNames=['ครีมส้ม','ฟ้า','ม่วง','เหลือง','เขียว','ชมพู','ดำ']
 export const faces=['Dawn','Iris','Ember','Fern','Sky','Onyx','Sol','Frost','Dusk','Rose']
 export function sculptCut(t,id,shade,base,tip,helmet){
   const b='head',scale=helmet?.84:1
@@ -70,3 +115,4 @@ export function sculptCut(t,id,shade,base,tip,helmet){
     }
   }
 }
+export const fashions=['สำรวจ','เดินป่า','วิ่งเทรล','ชุดฝึก']

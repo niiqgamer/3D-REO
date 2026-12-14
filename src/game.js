@@ -1,11 +1,11 @@
 import {catalog,power,bonus,starter,compatible,strike,attackContact,punchContacts,basicRange,attackElement,gatherSeconds,attackRoll} from './catalog.js'
 import {derive,maxHP,maxSP,cleanStats,baseStats,freePoints,statKeys,statCap,raiseCost,monsterStats,hitChance,mitigate} from './stats.js'
 import {elementScale,elementalDamage} from './elements.js'
-import {cuts,faces} from './cuts.js'
+import {cuts,faces,fashions,retiredCuts,hairColors,eyeColors,skins,outfits} from './cuts.js'
 import {groundLoot,inReach} from './ground.js'
 import {LAB,safe,zoneId,mapId,advance,dist,deposits,nests,route,allowed,portals,spawnPoint} from './world.js'
 import {climate,skillXP,tonics,stockItems,autoSettings,nextSlot,attackScale,recoveryKeys,tentColors} from './field.js'
-import {droidState,droidName,droidXP,maxModel,maxShare,cells,cellCharge,digSeconds,drainPerSecond,restCharge,findXP,emptyXP,gearXP,rollFind,starterStock,spiral,digCell,digRefill,cellIndex,digTables} from './droid.js'
+import {droidState,droidName,droidShells,droidColors,droidXP,maxModel,maxShare,cells,cellCharge,digSeconds,drainPerSecond,restCharge,findXP,emptyXP,gearXP,rollFind,starterStock,spiral,digCell,digRefill,cellIndex,digTables} from './droid.js'
 export const XP=lv=>60+(lv-1)*36
 export {maxHP}
 export const cooldown=catalog.skills.map(s=>s.cooldown)
@@ -15,15 +15,17 @@ export const pos=(pair)=>({x:pair[0],z:pair[1]})
 export const near=(p,arr,range=Infinity)=>arr.reduce((a,b)=>b.hp>0&&dist(p,b)<(a?dist(p,a):range)?b:a,null)
 const angle=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z)
 const random=(a,b)=>a+Math.random()*(b-a)
-const lookLimits={suit:4,skin:4,hairId:3,haircut:cuts.length,faceId:faces.length}
+const lookLimits={fashion:fashions.length,suit:outfits.length,skin:skins.length,hairId:hairColors,haircut:cuts.length,faceId:faces.length,eyeColor:eyeColors}
 const lookKeys=Object.keys(lookLimits)
+const validLook=(k,v)=>Number.isInteger(v)&&v>=0&&v<lookLimits[k]&&!(k==='haircut'&&retiredCuts.has(v))
 export const validName=name=>typeof name==='string'&&/^[\p{L}\p{M}0-9_]{2,14}$/u.test(name)
 const initial={skillLevel:1,skillExp:0,tent:0,worldUntil:0,party:'',guild:'',config:null,stats:null,stock:null,vault:null,offlineSince:0,droid:null,
-  bytes:0,tokens:0,name:'REO',job:0,haircut:0,faceId:0,issued:false,lv:1,xp:0,sp:0,stone:0,research:0,ranks:[1,1,1],suit:0,skin:0,hairId:0,gear:starter,owned:Array.from({length:11},(_,i)=>i),kills:0,cores:0,cleared:[0,0,0]}
+  bytes:0,tokens:0,name:'REO',job:0,fashion:0,haircut:0,faceId:0,eyeColor:0,issued:false,lv:1,xp:0,sp:0,stone:0,research:0,ranks:[1,1,1],suit:0,skin:0,hairId:0,gear:starter,owned:Array.from({length:11},(_,i)=>i),kills:0,cores:0,cleared:[0,0,0]}
 export function fittingRoom(save={}){
   const p={...initial,...save}
   const look={name:p.name==='PHOENIX'?'REO':p.name,gear:[...p.gear]}
   for(const key of lookKeys)look[key]=p[key]
+  if(retiredCuts.has(look.haircut))look.haircut=0
   return look
 }
 export function publicPlayer(p){
@@ -208,7 +210,9 @@ export function createGame(db=catalog,clock=Date.now,idle=false,chance=()=>dice.
     if(a.op==='name'){
       const name=droidName(a.name)
       if(name)d.name=name
-    }else if(a.op==='share'&&Number.isInteger(a.value))d.share=Math.max(0,Math.min(maxShare,a.value))
+    }else if(a.op==='shell'&&droidShells.includes(a.value))d.shell=a.value
+    else if(a.op==='color'&&Number.isInteger(a.value)&&droidColors[a.value])d.color=a.value
+    else if(a.op==='share'&&Number.isInteger(a.value))d.share=Math.max(0,Math.min(maxShare,a.value))
     else if(a.op==='at'&&Number.isInteger(a.value))d.at=Math.max(1,Math.min(95,a.value))
     else if(a.op==='cells'&&Array.isArray(a.ids))d.cells=cells.filter(id=>a.ids.includes(id))
     else if(a.op==='charge'){
@@ -558,7 +562,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false,chance=()=>dice.
       }
     }
     if(cmd==='look'){
-      for(const k of lookKeys)if(Number.isInteger(a[k])&&a[k]>=0&&a[k]<lookLimits[k])p[k]=a[k]
+      for(const k of lookKeys)if(validLook(k,a[k]))p[k]=a[k]
       if(validName(a.name))p.name=a.name
     }
     // Free respec while builds are being tested. HP and SP keep their value up to the new maximum.

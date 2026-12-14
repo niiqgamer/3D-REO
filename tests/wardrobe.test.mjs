@@ -32,10 +32,11 @@ test('solo preview leaves progress untouched until enter and applies only the co
   assert.equal(client.state,null)
   assert.equal(storage.size,1)
   assert.deepEqual(JSON.parse(storage.get('reo.solo')),saved)
-  client.enter({name:'Sky',suit:3,skin:1,hairId:2,haircut:7,faceId:4,lv:1,gear:[]})
+  client.enter({name:'Sky',suit:3,skin:1,hairId:2,haircut:7,faceId:4,fashion:2,lv:1,gear:[]})
   client.enter({name:'Second'})
   const player=client.state.players[0]
   assert.equal(player.name,'Sky')
+  assert.equal(player.fashion,2)
   assert.deepEqual(player.gear,saved.gear)
   assert.equal(player.lv,saved.lv)
   assert.equal(player.xp,saved.xp)

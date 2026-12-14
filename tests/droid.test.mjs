@@ -19,7 +19,7 @@ test('batteries and droid ores extend the catalog as stack items with five charg
   assert.deepEqual(ores.map(id=>catalog.items[id].category),Array(5).fill('ore'))
   assert.ok([...cells,...ores].every(id=>catalog.items[id].slot===null&&catalog.items[id].cooldown===0))
   const p=createGame().add('fresh')
-  assert.deepEqual(p.droid,{name:'AI-Droid',model:1,exp:0,share:0,battery:100,at:20,cells})
+  assert.deepEqual(p.droid,{name:'AI-Droid',shell:'Prism',color:0,model:1,exp:0,share:0,battery:100,at:20,cells})
   assert.deepEqual([p.stock[20],p.stock[21]],[3,1])
 })
 
@@ -199,11 +199,19 @@ test('higher models rank up through digging and shift finds toward rarer, pricie
 
 test('droid name, settings and battery survive solo saves and SQLite, digging does not',t=>{
   assert.deepEqual(droidState({name:'x',model:99,exp:-5,share:99,battery:150,at:0,cells:[24,7]}),
-    {name:'AI-Droid',model:maxModel,exp:0,share:20,battery:100,at:1,cells:[24]})
+    {name:'AI-Droid',shell:'Prism',color:0,model:maxModel,exp:0,share:20,battery:100,at:1,cells:[24]})
   const g=createGame(),p=g.add('a')
   g.input(p,{cmd:'droid',op:'name',name:'  Pico  Bolt '})
   g.input(p,{cmd:'droid',op:'name',name:'<b>'})
   assert.equal(p.droid.name,'Pico Bolt')
+  g.input(p,{cmd:'droid',op:'shell',value:'Classic'})
+  g.input(p,{cmd:'droid',op:'color',value:3})
+  for(const value of ['invalid',null,6,-1,1.5]){
+    g.input(p,{cmd:'droid',op:'shell',value})
+    g.input(p,{cmd:'droid',op:'color',value})
+  }
+  assert.equal(p.droid.shell,'Classic')
+  assert.equal(p.droid.color,3)
   g.input(p,{cmd:'droid',op:'share',value:12})
   field(p)
   g.input(p,{cmd:'droid',op:'dig',on:true})
