@@ -245,7 +245,7 @@ test('Master Base Body V02 refits haircuts to its cranium and keeps the communic
   assert.ok(crown[1]>.515+.06&&crown[1]<.515+.12)
   const [x,y,z]=hairFit(-.6,-.126,.065,'Ear_Communicator')
   assert.ok(Math.abs(x+.6)<.01&&Math.abs(y+.126)<.03&&Math.abs(z-.065)<.03)
-  for(const haircut of [0,10,26,34]){
+  for(const haircut of [0,10,24,26,34]){
     const actor=makeAvatar({fashion:0,haircut,body:'v02'})
     assert.ok(actor.mesh.geometry.attributes.position.array.every(Number.isFinite))
     actor.dispose()
