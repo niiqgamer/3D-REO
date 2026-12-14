@@ -74,7 +74,7 @@ button kbd{position:absolute;bottom:-8px;right:-1px}
 .label em{font-style:normal;font-size:21px;color:#fff;animation:float 2s infinite}
 .label.enemy i{border-radius:12px;background:linear-gradient(to right,#ff7274 var(--pc),#343a59 var(--pc));width:59px;height:7px;border:1px solid #fff9e2}
 .label.gain{animation:rise 1s forwards;font-size:22px}
-.label.xp{color:#ffec74}.label.hurt{color:#ff9781}.label.heal{color:#adffad}
+.label.xp{color:#ffec74}.label.byte{color:#8ff0ff}.label.hurt{color:#ff9781}.label.heal{color:#adffad}
 @keyframes arrive{from{opacity:0;translate:0 -10px}}
 @keyframes rise{to{opacity:0;translate:0 -57px}}
 @keyframes float{50%{translate:0 -4px}}

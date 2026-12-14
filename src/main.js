@@ -88,13 +88,14 @@ function label(key,cls,text,x,y,z){
 function event(e){
   if(e.kind==='chat'){menu.line(e);return}
   if(e.id!==client.id&&e.kind!=='damage'&&e.kind!=='pulse')return
-  if(['xp','skillxp','level','loot','info'].includes(e.kind))menu.line(e)
+  if(e.kind==='byte'&&client.wallet)client.wallet.bytes=e.total
+  if(['xp','skillxp','byte','level','loot','info'].includes(e.kind))menu.line(e)
   if(e.kind==='skillxp')return
   view.effect(e)
   if(e.kind==='defeat')return
-  if(['xp','damage','hurt','heal','immune'].includes(e.kind)){
+  if(['xp','byte','damage','hurt','heal','immune'].includes(e.kind)){
     const key=Symbol()
-    const node=label(key,'gain '+e.kind,e.text,e.x,e.kind==='damage'?1.82:e.kind==='xp'?3.63:3,e.z)
+    const node=label(key,'gain '+e.kind,e.text,e.x,e.kind==='damage'?1.82:e.kind==='xp'?3.63:e.kind==='byte'?3.2:3,e.z)
     if(e.kind==='damage'||e.kind==='hurt')damageLabel(node,e)
     setTimeout(()=>{labels.delete(key);node.remove()},950)
     if(e.kind==='damage')sound(234,57,.158,.114)
@@ -314,7 +315,7 @@ function hud(p){
   if((hover||orbit)&&!$('panel').open){
     cursor(orbit?'rotate':target?.hp?'enemy':target&&target!==LAB?'loot':'hand',performance.now())
   }else cursor('hand',0)
-  text('cash',currency(client.wallet?.scandium))
+  text('cash',currency(client.wallet?.bytes))
   text('lv','Base Lv. '+p.lv)
   text('skillLevel','Skill Lv. '+p.skillLevel)
   text('hp',Math.ceil(p.hp)+' / '+maxHP(p))

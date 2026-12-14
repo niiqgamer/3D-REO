@@ -2,7 +2,7 @@ import './helpers.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createGame,savePlayer} from '../src/game.js'
-import {strike,stats,items} from '../src/catalog.js'
+import {strike,stats,items,catalog} from '../src/catalog.js'
 import {cuts,faces} from '../src/cuts.js'
 import {openWorld} from '../database.mjs'
 import {mkdtempSync,readdirSync,unlinkSync,rmdirSync} from 'node:fs'
@@ -75,12 +75,51 @@ test('migrate SQLite V2 and persist advanced equipment and looks',t=>{
   g.input(p,{cmd:'job',id:1})
   g.input(p,{cmd:'look',haircut:23,faceId:9})
   g.input(p,{cmd:'gear',id:14,equip:true})
-  assert.equal(db.read('old').scandium,0)
-  assert.equal(db.read('old').yttrium,0)
-  p.scandium=1500
-  p.yttrium=20
-  assert.ok(!('yttrium' in g.snapshot().players[0]))
+  assert.equal(db.read('old').bytes,0)
+  assert.equal(db.read('old').tokens,0)
+  p.bytes=1500
+  p.tokens=20
+  assert.ok(!('tokens' in g.snapshot().players[0]))
+  assert.ok(!('bytes' in g.snapshot().players[0]))
   db.save('x',p)
   db.close();db=openWorld(dir)
   assert.deepEqual(db.read('x'),savePlayer(p))
+})
+
+test('V3 Scandium and Yttrium balances carry over as Bytes and Tokens',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'reo-wallet-'))
+  const legacy=new DatabaseSync(join(dir,'reo.sqlite'))
+  legacy.exec("CREATE TABLE players(token TEXT PRIMARY KEY,name TEXT,lv INTEGER,xp INTEGER,sp INTEGER,suit INTEGER,skin INTEGER,hairId INTEGER,research INTEGER,kills INTEGER,updated_at TEXT,scandium INTEGER NOT NULL DEFAULT 0,yttrium INTEGER NOT NULL DEFAULT 0); INSERT INTO players VALUES('old','NIIQ',6,42,1,2,1,2,5,9,'2026-12-01',321,7)")
+  legacy.close()
+  const db=openWorld(dir)
+  try{
+    assert.equal(db.read('old').bytes,321)
+    assert.equal(db.read('old').tokens,7)
+    assert.ok(!('scandium' in db.read('old')))
+  }finally{
+    db.close()
+    for(const file of readdirSync(dir))unlinkSync(join(dir,file))
+    rmdirSync(dir)
+  }
+  const p=createGame().add('solo',{scandium:55,yttrium:3})
+  assert.deepEqual([p.bytes,p.tokens,'scandium' in p,'yttrium' in p],[55,3,false,false])
+})
+
+test('every defeat pays level × 1–2 Bytes, or level × 3–5 for elites',()=>{
+  for(const elite of [0,1])for(const [roll,factor] of elite?[[0,3],[.5,4],[.999,5]]:[[0,1],[.999,2]]){
+    // Combat rolls stay at .5 so the hit lands; the Byte roll happens at 0 HP.
+    const g=createGame({...catalog,drops:[]},Date.now,false,()=>m.hp?.5:roll),p=g.add('hero')
+    const m=g.enemies.find(e=>e.elite===elite)
+    p.x=m.x;p.z=m.z+1.2
+    m.hp=1
+    g.input(p,{cmd:'attack',id:m.id})
+    for(let i=0;i<40&&m.hp;i++)g.step(.05)
+    assert.equal(m.hp,0)
+    const paid=g.snapshot().events.filter(e=>e.kind==='byte')
+    assert.equal(paid.length,1)
+    assert.equal(p.bytes,m.level*factor)
+    assert.equal(paid[0].text,'+'+p.bytes+' Bytes')
+    assert.equal(paid[0].total,p.bytes)
+    assert.equal(paid[0].privateTo,p.id)
+  }
 })

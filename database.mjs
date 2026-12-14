@@ -36,7 +36,12 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
   `)
   const columns=db.prepare('PRAGMA table_info(players)').all().map(c=>c.name)
   atomic(()=>{
-    for(const field of ['job','haircut','faceId','issued','scandium','yttrium'])if(!columns.includes(field))
+    // V3 saves named the wallet after Scandium and Yttrium.
+    for(const [old,field] of [['scandium','bytes'],['yttrium','tokens']])if(columns.includes(old)&&!columns.includes(field)){
+      db.exec('ALTER TABLE players RENAME COLUMN '+old+' TO '+field)
+      columns[columns.indexOf(old)]=field
+    }
+    for(const field of ['job','haircut','faceId','issued','bytes','tokens'])if(!columns.includes(field))
       db.exec('ALTER TABLE players ADD COLUMN '+field+' INTEGER NOT NULL DEFAULT 0')
     const element="TEXT CHECK(element IN ('"+Object.keys(elements).join("','")+"'))"
     for(const [table,fields] of Object.entries({
@@ -88,8 +93,8 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
   const exists=key=>!!sql('SELECT 1 FROM players WHERE token=?').get(key)
   function save(key,p){
     atomic(()=>{
-      sql("INSERT OR REPLACE INTO players(token,name,lv,xp,sp,suit,skin,hairId,research,kills,updated_at,job,haircut,faceId,issued,scandium,yttrium) VALUES(?,?,?,?,?,?,?,?,?,?,datetime('now'),?,?,?,?,?,?)")
-        .run(key,p.name,p.lv,p.xp,p.sp,p.suit,p.skin,p.hairId,p.research,p.kills??0,p.job??0,p.haircut??0,p.faceId??0,Number(!!p.issued),p.scandium??0,p.yttrium??0)
+      sql("INSERT OR REPLACE INTO players(token,name,lv,xp,sp,suit,skin,hairId,research,kills,updated_at,job,haircut,faceId,issued,bytes,tokens) VALUES(?,?,?,?,?,?,?,?,?,?,datetime('now'),?,?,?,?,?,?)")
+        .run(key,p.name,p.lv,p.xp,p.sp,p.suit,p.skin,p.hairId,p.research,p.kills??0,p.job??0,p.haircut??0,p.faceId??0,Number(!!p.issued),p.bytes??0,p.tokens??0)
       const put=sql('INSERT INTO inventory VALUES(?,?,?,?)')
       for(const id of p.owned??Array.from({length:11},(_,i)=>i))put.run(key,id,1,Number((p.gear??starter).includes(id)))
       put.run(key,12,p.stone,0)
@@ -103,7 +108,7 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
     })
   }
   function read(key){
-    const player=sql('SELECT name,lv,xp,sp,suit,skin,hairId,research,kills,job,haircut,faceId,issued,scandium,yttrium FROM players WHERE token=?').get(key)
+    const player=sql('SELECT name,lv,xp,sp,suit,skin,hairId,research,kills,job,haircut,faceId,issued,bytes,tokens FROM players WHERE token=?').get(key)
     if(!player)return {}
     const rows=sql('SELECT * FROM inventory WHERE player=? ORDER BY item').all(key)
     const field=sql('SELECT skillLevel,skillExp,tent,worldUntil,config,offlineSince,party,guild FROM field_state WHERE player=?').get(key)

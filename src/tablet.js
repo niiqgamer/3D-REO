@@ -12,6 +12,8 @@ const $=id=>document.getElementById(id)
 import {load,store} from './network.js'
 const tabs=['Inventory','Stats','Quests','Skills']
 const titles=['Inventory','Stats','Research log','Skills']
+// Byte and Token reuse the original currency art.
+const wallet=[{key:'bytes',name:'Byte',icon:'scandium'},{key:'tokens',name:'Token',icon:'yttrium'}]
 const tabletIcon=name=>`<img class="tablet-icon" src="public/tablet-${name}.png" alt="" draggable="false">`
 const htmlText=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 function elementChart(){
@@ -35,7 +37,7 @@ export function tablet({view,client,self,close,navigate}){
     $('career').textContent=jobs[p.job]
     $('owner').textContent=p.name
     $('level').textContent='Lv. '+p.lv
-    for(const key of ['scandium','yttrium'])$(key).textContent=currency(client.wallet?.[key])
+    for(const {key} of wallet)$(key).textContent=currency(client.wallet?.[key])
     if($('mana'))$('mana').textContent=Math.floor(p.energy)+' / '+maxSP(p)
     if($('life'))$('life').textContent=Math.ceil(p.hp)+' / '+maxHP(p)
   }
@@ -172,7 +174,7 @@ export function tablet({view,client,self,close,navigate}){
           <div class="studio"><canvas id="studio" width="530" height="780"></canvas>
           <div id="mounts"></div></div>
         </section>
-        <section id="readout"><div class="readout-title row"><h3 id="sectionTitle"></h3><div id="wallet">${['Scandium','Yttrium'].map(name=>`<div>${tabletIcon(name.toLowerCase())}<b id="${name.toLowerCase()}"></b> <span>${name}</span></div>`).join('<i aria-hidden="true">|</i>')}</div></div>
+        <section id="readout"><div class="readout-title row"><h3 id="sectionTitle"></h3><div id="wallet">${wallet.map(({key,name,icon})=>`<div>${tabletIcon(icon)}<b id="${key}"></b> <span>${name}</span></div>`).join('<i aria-hidden="true">|</i>')}</div></div>
         <div id="pageContent"></div></section>
       </div>
     </div></div>`
