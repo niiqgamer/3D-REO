@@ -34,7 +34,10 @@ export function applyIcons(){
 }
 
 const hudAtlas=['tent','menu','bag','settings','character','skills','quest','party','guild','sun','moon','wind','clear','rain','snow','palette']
+// Show/hide pair for the shortcut toggle lives in its own 2-cell sheet.
+const toggleAtlas=['show','hide']
 export function hudIcon(name){
+  if(toggleAtlas.includes(name))return `<span aria-hidden="true" class="hudIcon toggle" style="background-position:${toggleAtlas.indexOf(name)*100}% 0"></span>`
   const index=hudAtlas.indexOf(name)
   return `<span aria-hidden="true" class="hudIcon" style="background-position:${(index%4)*100/3}% ${Math.floor(index/4)*100/3}%"></span>`
 }
