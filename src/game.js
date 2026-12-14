@@ -1,11 +1,12 @@
-import {catalog,power,bonus,starter,compatible,strike,attackContact,punchContacts,basicRange,attackElement,gatherSeconds} from './catalog.js'
+import {catalog,power,bonus,starter,compatible,strike,attackContact,punchContacts,basicRange,attackElement,gatherSeconds,attackRoll} from './catalog.js'
+import {derive,maxHP,maxSP,cleanStats,baseStats,freePoints,statKeys,statCap,raiseCost,monsterStats,hitChance,mitigate} from './stats.js'
 import {elementScale,elementalDamage} from './elements.js'
 import {cuts,faces} from './cuts.js'
 import {groundLoot,inReach} from './ground.js'
 import {LAB,safe,zoneId,advance,dist,deposits,nests,route,allowed,portals,spawnPoint} from './world.js'
-import {climate,maxSP,skillXP,tonics,autoSettings,nextSlot,attackScale,recoveryKeys,tentColors} from './field.js'
+import {climate,skillXP,tonics,autoSettings,nextSlot,attackScale,recoveryKeys,tentColors} from './field.js'
 export const XP=lv=>60+(lv-1)*36
-export const maxHP=lv=>100+(lv-1)*12
+export {maxHP}
 export const cooldown=catalog.skills.map(s=>s.cooldown)
 export const species=catalog.monsters.map(m=>m.name)
 export const skillNames=catalog.skills.map(s=>s.name)
@@ -16,7 +17,7 @@ const random=(a,b)=>a+Math.random()*(b-a)
 const lookLimits={suit:4,skin:4,hairId:3,haircut:cuts.length,faceId:faces.length}
 const lookKeys=Object.keys(lookLimits)
 export const validName=name=>typeof name==='string'&&/^[\p{L}\p{M}0-9_]{2,14}$/u.test(name)
-const initial={skillLevel:1,skillExp:0,tent:0,worldUntil:0,party:'',guild:'',config:null,stock:null,vault:null,offlineSince:0,
+const initial={skillLevel:1,skillExp:0,tent:0,worldUntil:0,party:'',guild:'',config:null,stats:null,stock:null,vault:null,offlineSince:0,
   scandium:0,yttrium:0,name:'REO',job:0,haircut:0,faceId:0,issued:false,lv:1,xp:0,sp:0,stone:0,research:0,ranks:[1,1,1],suit:0,skin:0,hairId:0,gear:starter,owned:Array.from({length:11},(_,i)=>i),kills:0,cores:0,cleared:[0,0,0]}
 export function fittingRoom(save={}){
   const p={...initial,...save}
@@ -25,7 +26,7 @@ export function fittingRoom(save={}){
   return look
 }
 export function publicPlayer(p){
-  const {scandium,yttrium,path,dir,task,auto,contrib,pendingHit,moveTTL,cursor,retaliate,offlineSince,chatAt,searchAt,planAt,picking,comboUntil,...rest}=p
+  const {scandium,yttrium,path,dir,task,auto,contrib,pendingHit,pendingRoll,moveTTL,cursor,retaliate,offlineSince,chatAt,searchAt,planAt,picking,comboUntil,...rest}=p
   if(pendingHit?.mode==='scan')rest.aim=pendingHit.id
   return rest
 }
@@ -34,7 +35,9 @@ export function savePlayer(p){
   for(const key of Object.keys(initial))data[key]=p[key]
   return data
 }
-export function createGame(db=catalog,clock=Date.now,idle=false){
+// Combat randomness. Tests may replace roll with a fixed value.
+export const dice={roll:Math.random}
+export function createGame(db=catalog,clock=Date.now,idle=false,chance=()=>dice.roll()){
   let sky=climate(clock()),elapsed=0
   const players=new Map(),ground=groundLoot(db,clock)
   const anchors=db.nests??nests
@@ -59,13 +62,14 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     p.config=autoSettings(p.config??{},db)
     p.stock={17:5,18:5,19:2,...p.stock}
     p.vault={...p.vault}
-    p.energy=maxSP(p.lv)
-    p.hp=maxHP(p.lv)
+    p.stats=cleanStats(p.stats,p.lv)
+    p.energy=maxSP(p)
+    p.hp=maxHP(p)
     players.set(id,p)
     return p
   }
-  function emit(p,text,kind='info',x=p.x,z=p.z,hand){
-    events.push({id:p.id,text,kind,x,z,hand,...(['damage','pulse'].includes(kind)?{area:p.area}:{privateTo:p.id})})
+  function emit(p,text,kind='info',x=p.x,z=p.z,hand,extra){
+    events.push({id:p.id,text,kind,x,z,hand,...extra,...(['damage','pulse'].includes(kind)?{area:p.area}:{privateTo:p.id})})
   }
   function grant(p,xp){
     p.xp+=xp
@@ -82,10 +86,10 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     while(p.xp>=XP(p.lv)){
       p.xp-=XP(p.lv)
       p.lv++
-      p.energy=maxSP(p.lv)
       p.sp++
-      p.hp=maxHP(p.lv)
-      emit(p,'เลเวล '+p.lv+'  •  ได้รับ 1 แต้มสกิล','level')
+      p.energy=maxSP(p)
+      p.hp=maxHP(p)
+      emit(p,'เลเวล '+p.lv+'  •  ได้รับ 1 แต้มสกิล และ '+(Math.floor((p.lv-1)/5)+6)+' แต้มค่าสถานะ','level')
     }
   }
   function stop(p){
@@ -107,9 +111,16 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     else p.stock[id]=(p.stock[id]??0)+n
     emit(p,db.items[id].name+' +'+n+(storage?'  → คลัง':''),'loot')
   }
-  function harm(p,m,base,element,hand){
+  function harm(p,m,skill,element,hand){
     if(!m.hp)return
-    const total=elementalDamage(base,element,m.element)
+    const r=hand===1&&p.pendingRoll?p.pendingRoll:attackRoll(p,db.monsters[m.type],skill,db,chance)
+    p.pendingRoll=hand===0?r:null
+    if(r.text){
+      if(hand!==1)emit(p,r.text,'immune',m.x,m.z)
+      m.target=p.id
+      return
+    }
+    const total=elementalDamage(r.base,element,m.element)
     const dmg=hand===0?Math.ceil(total/2):hand===1?Math.floor(total/2):total
     if(!dmg){
       emit(p,'ไร้ผล','immune',m.x,m.z)
@@ -119,7 +130,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     m.hp=Math.max(0,m.hp-dmg)
     m.hit=.24
     m.target=p.id
-    emit(p,'−'+dmg,'damage',m.x,m.z,hand)
+    emit(p,'−'+dmg,'damage',m.x,m.z,hand,r.flag)
     if(m.hp===0){
       const definition=db.monsters[m.type]
       m.dead=definition.respawn
@@ -198,25 +209,26 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
       stop(p)
       p.yaw=angle(p,m)
       spend(p,skill)
-      const element=attackElement(p,skill,db),damage=power(p,skill,db)
+      const element=attackElement(p,skill,db),aspd=derive(p).aspd
       if(skill){
         act(p,'cast',.62)
         emit(p,'','pulse')
         if(skill===1){
           for(const other of enemies){
             if(p.running&&!permitted(p,other))continue
-            if(dist(p,other)<4.4&&zoneId(p)===zoneId(other))harm(p,other,damage,element)
+            if(dist(p,other)<4.4&&zoneId(p)===zoneId(other))harm(p,other,skill,element)
           }
-        }else harm(p,m,damage,element)
+        }else harm(p,m,skill,element)
       }else{
         const combo=mode==='punch'&&!p.job
-        act(p,'attack',combo?.6:.495)
+        act(p,'attack',(combo?.6:.495)/aspd)
+        p.cd[0]/=aspd
         if(combo){
           p.punchStep=elapsed<p.comboUntil&&p.punchStep===0?1:0
           p.comboUntil=elapsed+1.25
-          p.pendingHit={id:m.id,mode,damage,element,hand:0}
-        }else if(attackContact[mode])p.pendingHit={id:m.id,mode,damage,element}
-        else harm(p,m,damage,element)
+          p.pendingHit={id:m.id,mode,element,hand:0}
+        }else if(attackContact[mode])p.pendingHit={id:m.id,mode,element}
+        else harm(p,m,0,element)
         if(m.hp&&!p.running&&elementScale(element,m.element))p.auto=m.id
       }
     }
@@ -233,13 +245,13 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     if(item?(!tonics.includes(id)||!p.stock[id]||p.itemCD[id]>0):(![2,3,4].includes(id)||!ready(p,id)))return false
     const amount=item?db.items[id].value:power(p,id,db)
     if(id===2||id===17){
-      if(p.hp>=maxHP(p.lv))return false
-      const gain=Math.min(maxHP(p.lv)-p.hp,amount)
+      if(p.hp>=maxHP(p))return false
+      const gain=Math.min(maxHP(p)-p.hp,amount)
       p.hp+=gain
       emit(p,'+'+Math.ceil(gain),'heal')
     }else if(id===3||id===18){
-      if(p.energy>=maxSP(p.lv))return false
-      const gain=Math.min(maxSP(p.lv)-p.energy,amount)
+      if(p.energy>=maxSP(p))return false
+      const gain=Math.min(maxSP(p)-p.energy,amount)
       p.energy+=gain
       emit(p,'+'+Math.ceil(gain)+' SP','heal')
     }else if(id===4){
@@ -265,7 +277,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     const cfg=p.config
     for(const k of recoveryKeys){
       const {id,at}=cfg.recovery[k]
-      const fraction=k.startsWith('hp')?p.hp/maxHP(p.lv):p.energy/maxSP(p.lv)
+      const fraction=k.startsWith('hp')?p.hp/maxHP(p):p.energy/maxSP(p)
       if(id!==null&&fraction*100<=at&&use(p,id,k.endsWith('Item')))return
     }
     if(cfg.pickup){
@@ -407,6 +419,19 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
       for(const k of lookKeys)if(Number.isInteger(a[k])&&a[k]>=0&&a[k]<lookLimits[k])p[k]=a[k]
       if(validName(a.name))p.name=a.name
     }
+    // Free respec while builds are being tested. HP and SP keep their value up to the new maximum.
+    if(cmd==='respec'&&a.confirm===true){
+      p.stats=baseStats()
+      p.hp=Math.min(p.hp,maxHP(p))
+      p.energy=Math.min(p.energy,maxSP(p))
+      emit(p,'รีเซ็ตแต้มค่าสถานะแล้ว • คืน '+freePoints(p)+' แต้ม')
+      return
+    }
+    if(cmd==='stat'&&statKeys.includes(a.key)&&(a.n===undefined||Number.isInteger(a.n))){
+      const n=Number.isInteger(a.n)?Math.max(1,Math.min(statCap,a.n)):1
+      for(let i=0;i<n&&p.stats[a.key]<statCap&&freePoints(p)>=raiseCost(p.stats[a.key]);i++)p.stats[a.key]++
+      return
+    }
     if(cmd==='up'&&Number.isInteger(id)&&id>=0&&id<db.skills.length&&p.sp>0&&p.ranks[id]<db.skills[id].max_rank){
       p.ranks[id]++
       p.sp--
@@ -459,7 +484,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
     for(const p of players.values()){
       if(p.dead){
         p.dead=Math.max(0,p.dead-dt)
-        if(!p.dead)Object.assign(p,{x:0,z:0,yaw:.22,hp:maxHP(p.lv),pose:'idle',hit:0,action:0})
+        if(!p.dead)Object.assign(p,{x:0,z:0,yaw:.22,hp:maxHP(p),pose:'idle',hit:0,action:0})
         continue
       }
       p.cd=p.cd.map(x=>Math.max(0,x-dt))
@@ -468,7 +493,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
       p.boostTime=Math.max(0,p.boostTime-dt)
       if(!p.wardTime)p.ward=0
       if(!p.boostTime)p.boost=0
-      p.energy=Math.min(maxSP(p.lv),p.energy+dt*(p.sit?6:safe(p)?3:1.2))
+      p.energy=Math.min(maxSP(p),p.energy+dt*derive(p).regen*(p.sit?5:safe(p)?2.5:1))
       if(p.selected!==null&&!enemies[p.selected]?.hp)p.selected=null
       p.hit=Math.max(0,p.hit-dt)
       // A move can cancel the wind-up. Queuing another attack keeps this hit's original target.
@@ -487,7 +512,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
               // Retain the confirmed target through recovery, even on a kill or retarget.
               p.beam=m.id
             }
-            harm(p,m,hit.damage,hit.element,hit.hand)
+            harm(p,m,0,hit.element,hit.hand)
             if(hit.hand===0&&m.hp&&elementScale(hit.element,m.element)){
               hit.hand=1
               p.pendingHit=hit
@@ -517,7 +542,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
       }
       p.moveTTL-=dt
       if(p.moveTTL<=0)p.dir=null
-      if(p.sit||safe(p))p.hp=Math.min(maxHP(p.lv),p.hp+dt*(p.sit?8:2))
+      if(p.sit||safe(p))p.hp=Math.min(maxHP(p),p.hp+dt*(p.sit?8:2))
       if(p.action>0)continue
       if(p.running)automatic(p)
       else if(p.task&&(p.task.cmd==='attack'||p.task.cmd==='pickup'||!p.path.length||dist(p,p.path.at(-1))<1.31))perform(p,p.task)
@@ -588,8 +613,10 @@ export function createGame(db=catalog,clock=Date.now,idle=false){
       }else if(m.cool<=0){
         m.cool=1.61
         m.yaw=angle(m,prey)
-        const baseDamage=Math.round(definition.attack*attackScale(definition,sky))+4-bonus(prey,'def',db)-prey.ward
-        const dmg=elementalDamage(Math.max(1,baseDamage),m.element,attackElement(prey,0,db))
+        const d=derive(prey),t=monsterStats(definition)
+        if(chance()*100<d.dodge||chance()*100>=hitChance(t.hit,d.flee)){emit(prey,'หลบ','immune');continue}
+        const baseDamage=Math.round(mitigate(definition.attack*attackScale(definition,sky)+4,{defPct:d.defPct,def:bonus(prey,'def',db)+prey.ward,pen:0}))
+        const dmg=elementalDamage(baseDamage,m.element,attackElement(prey,0,db))
         if(!dmg){emit(prey,'ไร้ผล','immune');continue}
         prey.hp=Math.max(0,prey.hp-dmg)
         prey.hit=.245

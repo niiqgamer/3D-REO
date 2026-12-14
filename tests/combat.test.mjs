@@ -1,3 +1,5 @@
+import {blow} from './helpers.mjs'
+import {derive} from '../src/stats.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -29,10 +31,10 @@ test('blade hits land once on contact and keep the original attack cooldown',()=
     g.step(seconds-.01)
     assert.equal(m.hp,m.max)
     g.step(.01)
-    assert.equal(m.hp,m.max-power(p,0))
+    assert.equal(m.hp,m.max-blow(p,m))
     g.step(.25)
     assert.equal(g.events.filter(e=>e.kind==='damage').length,1)
-    assert.ok(Math.abs(p.cd[0]-(catalog.skills[0].cooldown-seconds-.25))<1e-6)
+    assert.ok(Math.abs(p.cd[0]-(catalog.skills[0].cooldown/derive(p).aspd-seconds-.25))<1e-6)
   }
 })
 
@@ -55,6 +57,7 @@ test('a shared kill sends a private flight from the monster to each recipient ev
   ally.x=m.x;ally.z=m.z+1
   g.step(.2)
   assert.ok(!g.events.some(e=>e.kind==='defeat'))
+  m.hp=Math.min(m.hp,5)
   g.input(ally,{cmd:'attack',id:m.id,skill:1})
   const events=g.snapshot().events
   assert.equal(m.hp,0)
@@ -195,7 +198,7 @@ function boxing(){
 
 test('unarmed Beginner alternates a right-left pair and quicker jabs while keeping one basic attack budget',()=>{
   const {g,p,m}=boxing()
-  const damage=power(p,0)
+  const damage=blow(p,m)
   assert.equal(damage%2,1)
   const delays=punchContacts.map(([a,b])=>b-a)
   assert.ok(delays[1]<delays[0])

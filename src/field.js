@@ -1,6 +1,6 @@
 import {catalog} from './catalog.js'
 
-export const maxSP=lv=>60+4*(lv-1)
+export {maxSP} from './stats.js'
 export const skillXP=lv=>60+24*(lv-1)
 export const tonics=[17,18,19]
 export const tentColors=['#ffffff','#92dcd7','#c8acf2','#faa9b5','#ffda88','#8aa5ce']

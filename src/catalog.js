@@ -1,3 +1,4 @@
+import {derive,monsterStats,hitChance,mitigate} from './stats.js'
 export const slots=['Headgear','Overhead-Gear','Facegear','Neckgear','Bodygear','Mainhand-Gear','Offhand-Gear','Leggear','Footgear','Handgear','Wristgear','Auragear']
 export const jobs=['Beginner','Vanguard']
 export const compatible=(id,job)=>id===5||id===6?!job:id>=14?!!job:true
@@ -58,9 +59,11 @@ export const families=[
  ['Myla','earth',1,1,48,9,30],['Aster','fire',1,3,80,12,38],['Rook','neutral',1,4,104,14,50],['Orbis','wind',1,4,93,13,47],
  ['Tauri','spirit',2,6,158,18,66],['Vesper','dark',2,6,145,19,70],['Mirra','holy',2,7,172,20,80],['Koru','dark',2,8,210,22,96]
 ]
+// Early monsters gained HP when stat points arrived (players start with 50 points).
+export const toughness=level=>Math.max(1,2.6-.2*(level-1))
 export const monsters=families.flatMap(([name,element,zone,level,hp,attack,xp],species)=>[0,1].map(elite=>({
  id:species*2+elite,name,element,zone,species,elite,nocturnal:species%2,level:level+elite*3,
- hp:Math.round(hp*(elite?2.35:1)),attack:Math.round(attack*(elite?1.55:1)),xp:xp*(elite?3:1),
+ hp:Math.round(hp*(elite?2.35:1)*toughness(level+elite*3)),attack:Math.round(attack*(elite?1.55:1)),xp:xp*(elite?3:1),
  respawn:elite?29:11,drop_id:elite?13:null
 })))
 export const drops=monsters.flatMap(m=>[
@@ -79,10 +82,32 @@ export function attackElement(p,skill=0,db=catalog){
 export function bonus(p,stat,db=catalog){
   return p.gear.reduce((sum,id)=>sum+(db.items[id]?.stat===stat?db.items[id].value:0),0)
 }
-export function power(p,id,db=catalog){
+// The attack a skill draws from the primary stats. A Pulse Reader basic attack and Comet are ranged.
+export function statAttack(p,id,db=catalog,d=derive(p)){
   const s=db.skills[id]
-  return s.base+s.growth*(p.ranks[id]??1)+s.scaling*p.lv+bonus(p,s.stat,db)+([0,1,5].includes(id)?p.boost??0:0)
+  if(s.stat==='pulse')return d.matk
+  if(s.stat!=='atk')return 0
+  return id===5||strike(p)==='scan'?d.ranged:d.melee
+}
+// Skill scaling is the stat weight: 3 means 100% of the stat attack.
+export function power(p,id,db=catalog,attack=statAttack(p,id,db)){
+  const s=db.skills[id]
+  return Math.round(s.base+s.growth*(p.ranks[id]??1)+attack*s.scaling/3+bonus(p,s.stat,db)+([0,1,5].includes(id)?p.boost??0:0))
 }
 export function stats(p,db=catalog){
   return {atk:power(p,0,db),def:bonus(p,'def',db)+(p.ward||0),speed:100+bonus(p,'speed',db)}
+}
+// One attack against a monster definition, before the element multiplier.
+// Basic attacks: perfect dodge first (beats crit and perfect hit), then crit (ignores Flee), perfect hit, Hit vs Flee.
+// Skills always hit. Pen -> DEF % -> DEF + -> crit/Overload. Returns {text} on a miss.
+export function attackRoll(p,spec,skill,db=catalog,chance=Math.random){
+  const d=derive(p),t=monsterStats(spec),s=db.skills[skill]
+  const magic=s.stat==='pulse',basic=skill===0
+  if(basic&&chance()*100<t.dodge)return {text:'หลบ'}
+  const burst=chance()*100<(magic?d.overRate:d.critRate)
+  if(basic&&!burst&&chance()*100>=d.sure&&chance()*100>=hitChance(d.hit,t.flee))return {text:'พลาด'}
+  const attack=magic?d.matkMin+(d.matkMax-d.matkMin)*chance():statAttack(p,skill,db,d)
+  const base=mitigate(power(p,skill,db,attack),magic?{defPct:t.mdefPct,def:t.mdef,pen:d.mpen,burst,mult:d.overMult,skill:!basic}
+    :{defPct:t.defPct,def:t.def,pen:d.pen,burst,mult:d.critMult,skill:!basic})
+  return {base,flag:burst?(magic?{overload:true}:{critical:true}):undefined}
 }

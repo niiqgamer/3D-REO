@@ -13,6 +13,7 @@ import {gearArt} from './gear-art.js'
 import {dropSeconds,privateSeconds} from './ground.js'
 import {shortcuts,fieldTools,hoverNames,currency} from './hud.js'
 import {maxSP,skillXP,favored} from './field.js'
+import {freePoints} from './stats.js'
 import {panels,$} from './panels.js'
 import {wardrobe} from './wardrobe.js'
 
@@ -316,11 +317,11 @@ function hud(p){
   text('cash',currency(client.wallet?.scandium))
   text('lv','Base Lv. '+p.lv)
   text('skillLevel','Skill Lv. '+p.skillLevel)
-  text('hp',Math.ceil(p.hp)+' / '+maxHP(p.lv))
-  text('energy',Math.floor(p.energy)+' / '+maxSP(p.lv))
+  text('hp',Math.ceil(p.hp)+' / '+maxHP(p))
+  text('energy',Math.floor(p.energy)+' / '+maxSP(p))
   text('buffs',[p.ward?'DEF +'+p.ward+' • '+Math.ceil(p.wardTime)+'s':'',p.boost?'ATK +'+p.boost+' • '+Math.ceil(p.boostTime)+'s':''].filter(Boolean).join('   '))
   $('buffs').hidden=!(p.ward||p.boost)
-  for(const [id,n,max] of [['hp',p.hp,maxHP(p.lv)],['energy',p.energy,maxSP(p.lv)],['xp',p.xp,XP(p.lv)],['skillExp',p.skillExp,skillXP(p.skillLevel)]]){
+  for(const [id,n,max] of [['hp',p.hp,maxHP(p)],['energy',p.energy,maxSP(p)],['xp',p.xp,XP(p.lv)],['skillExp',p.skillExp,skillXP(p.skillLevel)]]){
     const pc=100*n/max,el=$(id)
     el.parentElement.querySelector('i').style.width=pc+'%'
     if(id==='xp'||id==='skillExp')text(id,pc.toFixed(2).padStart(5,'0')+'%')
@@ -347,6 +348,11 @@ function hud(p){
   $('location').dataset.zone=safe(p)?'base':'wild'
   $('sp').hidden=p.sp===0
   text('sp',String(p.sp))
+  const free=freePoints(p)
+  $('statPoints').hidden=free<2
+  text('statPoints',String(free))
+  // Badges live in the collapsible shortcuts, so flag the toggle while it is closed.
+  $('more').classList.toggle('alert',$('extra').hidden&&(free>=2||p.sp>0))
   if(p.sit!==sat){
     sat=p.sit
     $('sit').setAttribute('aria-label',sat?'ออกจากเต็นท์':'กางเต็นท์พักฟื้น')
