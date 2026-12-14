@@ -1,0 +1,8 @@
+/* Tablet screens scroll by dragging (src/swipe.js). No scrollbar, only a thin indicator while moving. */
+.tablet #readout,.tablet #appPage{position:relative;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;touch-action:none;overscroll-behavior:contain;-webkit-user-select:none;user-select:none;cursor:grab}
+.tablet #readout::-webkit-scrollbar,.tablet #appPage::-webkit-scrollbar{display:none}
+.tablet #readout:active,.tablet #appPage:active{cursor:grabbing}
+.tablet #readout :is(input,textarea,[contenteditable]),.tablet #appPage :is(input,textarea,[contenteditable]){-webkit-user-select:text;user-select:text;cursor:auto}
+.tablet #readout :is(button,select,[data-item],input[type=range]),.tablet #appPage :is(button,select,input[type=range]){cursor:pointer}
+.swipeBar{position:absolute;right:4px;width:4px;border-radius:4px;background:#5e4a6e;opacity:0;pointer-events:none;transition:opacity .35s;z-index:3;flex:none;margin:0}
+.swipeBar.show{opacity:.42;transition:opacity .08s}

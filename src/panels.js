@@ -1,7 +1,9 @@
 import {openApp} from './apps.js'
+import {openDroid} from './droid-app.js'
 import {defaultZoom,snapZoom,zoomStep} from './zoom.js'
 import {chatDock} from './hud.js'
 import {tablet} from './tablet.js'
+import {swipe} from './swipe.js'
 import {outfits,skins,hairs} from './avatar.js'
 import {cuts,faces} from './cuts.js'
 import {jobs,catalog} from './catalog.js'
@@ -16,7 +18,9 @@ export function panels(view,client,self,notice,sound,audio){
   const dialog=$('panel'),body=$('body'),o=view.options,chat=chatDock(client,self,notice)
   const send=client.send
   let current='',updateApp
+  swipe(dialog)
   function app(tent=false){updateApp=openApp(tent,client,self,show,close)}
+  function droid(){updateApp=openDroid(client,self,show,close)}
   function close(){
     if(current!=='tablet'||matchMedia('(prefers-reduced-motion: reduce)').matches)return dialog.close()
     if(dialog.classList.contains('lowering'))return
@@ -176,7 +180,7 @@ export function panels(view,client,self,notice,sound,audio){
     $('minus').onclick=()=>setZoom(o.zoomPercent-zoomStep)
     $('plus').onclick=()=>setZoom(o.zoomPercent+zoomStep)
   }
-  const handlers={bag,skills,profile:custom,character:()=>openDevice(1),quest,settings,radar:openMap,
+  const handlers={bag,skills,profile:custom,character:()=>openDevice(1),quest,settings,radar:openMap,droid,
     party:()=>chat.openGroup('party'),guild:()=>chat.openGroup('guild')}
   for(const [id,fn] of Object.entries(handlers))$(id).onclick=fn
   function update(){

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>cells</title>
+<style>body{margin:0;background:#f4eee8;font:14px sans-serif}#grid{display:flex;flex-wrap:wrap;gap:8px;padding:8px}#grid div{background:repeating-conic-gradient(#e6dfe9 0 25%,#fff 0 50%) 0/20px 20px;border-radius:12px}#grid img{display:block;width:256px;height:256px}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head><body><div id="grid"></div>
+<script type="module">
+import * as THREE from 'three'
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+
+const C={cream:'#efe3d2',creamDeep:'#e2d2bd',plum:'#6b3d62',plumDark:'#4a2846',lilac:'#b9a5d8',lilacDeep:'#8e77b9',cyan:'#9fe1ec',coral:'#ee8f78',butter:'#f3d488',ink:'#2d1c35'}
+const S=512
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
+renderer.setSize(S,S);renderer.setPixelRatio(1)
+renderer.toneMapping=THREE.NeutralToneMapping;renderer.toneMappingExposure=.94
+renderer.outputColorSpace=THREE.SRGBColorSpace
+const pmrem=new THREE.PMREMGenerator(renderer)
+const env=pmrem.fromScene(new RoomEnvironment(),.04).texture
+
+// Matte vinyl, soft glow and frosted glass, as in the existing item art.
+const matte=(c,r=.74)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:0,envMapIntensity:.55})
+const glow=(c,k=.32)=>new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:k,roughness:.55,metalness:0})
+const glass=c=>new THREE.MeshPhysicalMaterial({color:c,roughness:.22,metalness:0,transparent:true,opacity:.42,clearcoat:.4,clearcoatRoughness:.35,depthWrite:false,side:THREE.DoubleSide})
+
+// Rounded cylinder from a lathe profile: radius r, height h, edge radius b.
+function pill(r,h,b,mat,seg=64){
+  const p=[new THREE.Vector2(0,-h/2)]
+  for(let i=0;i<=8;i++){const a=-Math.PI/2+i/8*Math.PI/2;p.push(new THREE.Vector2(r-b+Math.cos(a)*b,-h/2+b+Math.sin(a)*b))}
+  for(let i=0;i<=8;i++){const a=i/8*Math.PI/2;p.push(new THREE.Vector2(r-b+Math.cos(a)*b,h/2-b+Math.sin(a)*b))}
+  p.push(new THREE.Vector2(0,h/2))
+  return new THREE.Mesh(new THREE.LatheGeometry(p,seg),mat)
+}
+const at=(m,x=0,y=0,z=0)=>{m.position.set(x,y,z);return m}
+const ring=(R,t,mat)=>new THREE.Mesh(new THREE.TorusGeometry(R,t,24,96),mat)
+const ball=(r,mat)=>new THREE.Mesh(new THREE.SphereGeometry(r,48,32),mat)
+function hexShape(r){const s=new THREE.Shape();for(let i=0;i<6;i++){const a=Math.PI/6+i*Math.PI/3;i?s.lineTo(Math.cos(a)*r,Math.sin(a)*r):s.moveTo(Math.cos(a)*r,Math.sin(a)*r)}s.closePath();return s}
+const hex=(r,depth,bevel,mat)=>{const g=new THREE.ExtrudeGeometry(hexShape(r),{depth,bevelEnabled:true,bevelSize:bevel,bevelThickness:bevel,bevelSegments:4});g.center();return new THREE.Mesh(g,mat)}
+// Charge pips: how big the battery is, read at a glance (1–5 butter dots).
+function pips(n,r=.045,gap=.13){
+  const g=new THREE.Group()
+  for(let i=0;i<n;i++)g.add(at(new THREE.Mesh(new THREE.CapsuleGeometry(r,r*.9,6,16),glow(C.butter,.35)),(i-(n-1)/2)*gap,0,0)).children.at(-1).rotation.z=Math.PI/2
+  return g
+}
+
+const builds={
+  // 10% · slim cylindrical cell.
+  'nano-ion-cell'(){
+    const g=new THREE.Group()
+    g.add(pill(.3,1.02,.08,matte(C.cream)))
+    g.add(at(pill(.33,.2,.07,matte(C.plum)),0,.5))
+    g.add(at(pill(.33,.2,.07,matte(C.plum)),0,-.5))
+    g.add(at(pill(.13,.16,.05,matte(C.creamDeep)),0,.63))
+    g.add(at(pill(.312,.16,.04,glow(C.cyan,.25)),0,-.12))
+    g.add(at(pill(.318,.035,.015,matte(C.plum)),0,.06))
+    const p=pips(1,.05);p.position.set(0,.24,.31);g.add(p)
+    g.rotation.set(.18,-.5,-.32)
+    return g
+  },
+  // 25% · hexagonal pack with a honeycomb face.
+  'graphene-pulse-pack'(){
+    const g=new THREE.Group()
+    g.add(hex(.62,.34,.07,matte(C.lilac)))
+    g.add(at(hex(.69,.1,.04,matte(C.plum)),0,0,-.08))
+    const cell=(x,y)=>{g.add(at(hex(.15,.06,.025,matte(C.cream)),x,y,.24));g.add(at(hex(.1,.06,.02,glow(C.cyan,.28)),x,y,.27))}
+    cell(0,0);for(let i=0;i<6;i++){const a=i*Math.PI/3;cell(Math.cos(a)*.33,Math.sin(a)*.33)}
+    for(const x of[-.18,.18])g.add(at(new THREE.Mesh(new RoundedBoxGeometry(.14,.16,.16,3,.04),matte(C.creamDeep)),x,.66,0))
+    const p=pips(2);p.position.set(0,-.48,.24);g.add(p)
+    g.rotation.set(-.28,.55,.05)
+    return g
+  },
+  // 50% · glass capsule with an orbiting particle core.
+  'quantum-flux-capsule'(){
+    const g=new THREE.Group()
+    for(const y of[.56,-.56]){
+      g.add(at(pill(.44,.28,.09,matte(C.cream)),0,y))
+      g.add(at(pill(.455,.09,.04,matte(C.plum)),0,y-.1*Math.sign(y)))
+    }
+    g.add(at(pill(.39,1.0,.02,glass(C.cyan)),0,0))
+    g.add(ball(.17,glow(C.lilac,.5)))
+    const o1=ring(.28,.018,matte(C.cream));o1.rotation.set(1.2,.3,0);g.add(o1)
+    const o2=ring(.28,.018,matte(C.butter));o2.rotation.set(1.9,-.5,.4);g.add(o2)
+    for(const [x,y,z] of[[.28,.05,.03],[-.2,.12,-.18],[.05,-.22,.2]])g.add(at(ball(.035,glow(C.butter,.5)),x,y,z))
+    g.add(at(pill(.12,.12,.04,matte(C.plum)),0,.75))
+    const p=pips(3,.04,.11);p.position.set(0,-.56,.445);g.add(p)
+    g.rotation.set(.16,-.4,-.22)
+    return g
+  },
+  // 75% · coral prism held in a ring frame.
+  'fusion-prism-core'(){
+    const g=new THREE.Group()
+    const prism=new THREE.Mesh(new THREE.OctahedronGeometry(.34,0),glow(C.coral,.2));prism.scale.set(1,1.35,1);prism.rotation.y=.4;g.add(prism)
+    const frame=ring(.58,.085,matte(C.cream));g.add(frame)
+    const inner=ring(.5,.025,matte(C.butter));g.add(inner)
+    for(let i=0;i<4;i++){const a=Math.PI/4+i*Math.PI/2,c=new THREE.Mesh(new RoundedBoxGeometry(.2,.13,.24,3,.04),matte(C.plum));c.position.set(Math.cos(a)*.58,Math.sin(a)*.58,0);c.rotation.z=a;g.add(c)}
+    g.add(at(pill(.42,.16,.06,matte(C.plum)),0,-.78))
+    g.add(at(pill(.15,.14,.03,matte(C.creamDeep)),0,-.67))
+    const p=pips(4,.035,.1);p.position.set(0,-.78,.42);g.add(p)
+    g.rotation.set(.12,-.5,0)
+    return g
+  },
+  // 100% · tiny dark core with an accretion ring inside gyroscope rings.
+  'singularity-heart'(){
+    const g=new THREE.Group()
+    g.add(ball(.24,matte(C.ink,.6)))
+    const disk=ring(.33,.04,glow(C.butter,.6));disk.rotation.x=Math.PI/2-.25;g.add(disk)
+    const halo=ring(.4,.016,glow(C.coral,.5));halo.rotation.x=Math.PI/2-.25;g.add(halo)
+    const r1=ring(.6,.055,matte(C.cream));r1.rotation.y=.55;g.add(r1)
+    const r2=ring(.6,.055,matte(C.lilac));r2.rotation.set(Math.PI/2,0,.5);g.add(r2)
+    for(const [x,y,z] of[[0,.6,0],[0,-.6,0]])g.add(at(ball(.075,matte(C.plum)),x,y,z))
+    g.add(at(pill(.36,.14,.06,matte(C.plum)),0,-.8))
+    g.add(at(pill(.09,.16,.03,matte(C.creamDeep)),0,-.67))
+    const p=pips(5,.03,.085);p.position.set(0,-.8,.36);g.add(p)
+    g.rotation.set(.14,-.35,0)
+    return g
+  }
+}
+
+function render(name){
+  const scene=new THREE.Scene()
+  scene.environment=env
+  scene.add(new THREE.HemisphereLight('#fff6ec','#5a4668',.42))
+  const key=new THREE.DirectionalLight('#fff4e6',2.1);key.position.set(-2.2,4,3);scene.add(key)
+  const rim=new THREE.DirectionalLight('#d9d0ff',.6);rim.position.set(3,1,-2);scene.add(rim)
+  const obj=builds[name]();scene.add(obj)
+  // Frame the object so it fills about 80% of the canvas, centred.
+  const box=new THREE.Box3().setFromObject(obj),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3())
+  obj.position.sub(center)
+  const cam=new THREE.OrthographicCamera(-1,1,1,-1,.1,20)
+  cam.position.set(0,1.25,5);cam.lookAt(0,0,0)
+  const half=Math.max(size.x,size.y*1.02)/2/.8
+  Object.assign(cam,{left:-half,right:half,top:half,bottom:-half});cam.updateProjectionMatrix()
+  renderer.setClearColor(0,0)
+  renderer.render(scene,cam)
+  const out=document.createElement('canvas');out.width=out.height=256
+  const c=out.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(renderer.domElement,0,0,256,256)
+  return out.toDataURL('image/png')
+}
+
+const names=Object.keys(builds)
+const urls=names.map(render)
+document.getElementById('grid').innerHTML=urls.map((u,i)=>`<div title="${names[i]}"><img src="${u}"></div>`).join('')
+window.save=async()=>Promise.all(names.map((n,i)=>fetch('/save/'+n,{method:'POST',body:urls[i].split(',')[1]}).then(r=>r.text())))
+</script></body></html>

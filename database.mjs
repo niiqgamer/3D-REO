@@ -5,7 +5,8 @@ import {elements} from './src/elements.js'
 import {catalog,starter,families} from './src/catalog.js'
 // Monster HP before toughness, used to upgrade untouched rows only.
 const legacyHP=m=>Math.round(families[m.species][4]*(m.elite?2.35:1))
-import {tonics,autoSettings} from './src/field.js'
+import {stockItems,autoSettings} from './src/field.js'
+import {starterStock} from './src/droid.js'
 import {nests,deposits} from './src/world.js'
 
 export function openWorld(directory=process.env.REO_DATA||'data'){
@@ -43,6 +44,9 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
     }
     for(const field of ['job','haircut','faceId','issued','bytes','tokens'])if(!columns.includes(field))
       db.exec('ALTER TABLE players ADD COLUMN '+field+' INTEGER NOT NULL DEFAULT 0')
+    // AI-Droid settings, model and battery are one JSON document per player.
+    if(!db.prepare('PRAGMA table_info(field_state)').all().some(c=>c.name==='droid'))
+      db.exec('ALTER TABLE field_state ADD COLUMN droid TEXT')
     const element="TEXT CHECK(element IN ('"+Object.keys(elements).join("','")+"'))"
     for(const [table,fields] of Object.entries({
       monsters:{nocturnal:'INTEGER',element:element+" NOT NULL DEFAULT 'neutral'"},
@@ -99,9 +103,14 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
       for(const id of p.owned??Array.from({length:11},(_,i)=>i))put.run(key,id,1,Number((p.gear??starter).includes(id)))
       put.run(key,12,p.stone,0)
       put.run(key,13,p.cores??0,0)
-      for(const id of tonics)put.run(key,id,p.stock?.[id]??(id===19?2:5),0)
+      // Only stack items the player has held get a row, so a save reads back unchanged.
+      for(const id of stockItems){
+        const n=p.stock?.[id]??starterStock[id]
+        if(n!=null)put.run(key,id,n,0)
+      }
       for(const [id,n] of Object.entries(p.vault??{}))if(n)sql('INSERT INTO storage VALUES(?,?,?)').run(key,+id,n)
-      sql('INSERT INTO field_state VALUES(?,?,?,?,?,?,?,?,?)').run(key,p.skillLevel??1,p.skillExp??0,p.tent??0,p.worldUntil??0,JSON.stringify(p.config??autoSettings()),p.offlineSince??0,p.party??'',p.guild??'')
+      sql('INSERT INTO field_state(player,skillLevel,skillExp,tent,worldUntil,config,offlineSince,party,guild,droid) VALUES(?,?,?,?,?,?,?,?,?,?)')
+        .run(key,p.skillLevel??1,p.skillExp??0,p.tent??0,p.worldUntil??0,JSON.stringify(p.config??autoSettings()),p.offlineSince??0,p.party??'',p.guild??'',p.droid?JSON.stringify(p.droid):null)
       p.ranks.forEach((rank,id)=>sql('INSERT INTO player_skills VALUES(?,?,?)').run(key,id,rank))
       for(const [stat,value] of Object.entries(p.stats??{}))if(Number.isInteger(value))sql('INSERT INTO player_stats VALUES(?,?,?)').run(key,stat,value)
       ;(p.cleared??[p.research,0,0]).forEach((count,id)=>sql('INSERT INTO player_quests VALUES(?,?,?)').run(key,id,count))
@@ -111,10 +120,10 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
     const player=sql('SELECT name,lv,xp,sp,suit,skin,hairId,research,kills,job,haircut,faceId,issued,bytes,tokens FROM players WHERE token=?').get(key)
     if(!player)return {}
     const rows=sql('SELECT * FROM inventory WHERE player=? ORDER BY item').all(key)
-    const field=sql('SELECT skillLevel,skillExp,tent,worldUntil,config,offlineSince,party,guild FROM field_state WHERE player=?').get(key)
+    const field=sql('SELECT skillLevel,skillExp,tent,worldUntil,config,offlineSince,party,guild,droid FROM field_state WHERE player=?').get(key)
     const vault=Object.fromEntries(sql('SELECT item,amount FROM storage WHERE player=?').all(key).map(r=>[r.item,r.amount]))
-    const stock=Object.fromEntries(rows.filter(r=>tonics.includes(r.item)).map(r=>[r.item,r.amount]))
-    return {...player,...field,config:field?JSON.parse(field.config):null,stock,vault,issued:!!player.issued,owned:rows.filter(r=>data.items[r.item]?.slot&&r.amount).map(r=>r.item),
+    const stock=Object.fromEntries(rows.filter(r=>stockItems.includes(r.item)).map(r=>[r.item,r.amount]))
+    return {...player,...field,config:field?JSON.parse(field.config):null,droid:field?.droid?JSON.parse(field.droid):null,stock,vault,issued:!!player.issued,owned:rows.filter(r=>data.items[r.item]?.slot&&r.amount).map(r=>r.item),
       gear:rows.filter(r=>r.equipped).map(r=>r.item),stone:rows.find(r=>r.item===12)?.amount??0,cores:rows.find(r=>r.item===13)?.amount??0,
       ranks:sql('SELECT rank FROM player_skills WHERE player=? ORDER BY skill').all(key).map(r=>r.rank),
       stats:Object.fromEntries(sql('SELECT stat,value FROM player_stats WHERE player=?').all(key).map(r=>[r.stat,r.value])),

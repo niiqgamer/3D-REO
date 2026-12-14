@@ -15,7 +15,7 @@ export function effects(scene){
   const bursts=[]
   function emit(e,time){
     if(e.kind==='defeat')return stars.emit(e,time)
-    const color={level:0xffdc61,heal:0x87ffb4,pulse:0x86f5ff,damage:0xffcb6b,hurt:0xff8164,loot:0x93ecff}[e.kind]
+    const color={level:0xffdc61,heal:0x87ffb4,pulse:0x86f5ff,damage:0xffcb6b,hurt:0xff8164,loot:0x93ecff,droid:e.tier>=3?0xffc95c:0x7dfcd2}[e.kind]
     if(!color)return
     bursts.push({...e,color,time})
     if(bursts.length>5)bursts.shift()

@@ -1,0 +1,95 @@
+/* AI-Droid card beside the Character Card */
+#left{grid-auto-flow:column;align-items:start}
+#droid{display:flex;align-items:center;gap:8px;padding:7px 14px 8px 8px;border-radius:30px;min-width:156px;justify-content:flex-start;text-align:left}
+#droidFace{width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#e6fbff,#93cde6);box-shadow:inset 0 0 0 2.5px #8bdcf2,0 0 0 2px #4b8fb0;display:grid;place-items:center;flex:none;position:relative}
+#droidFace svg{width:84%;height:84%}
+.droidInfo{display:grid;gap:3px;min-width:94px}
+#droidName{font-size:15px;font-weight:1000;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.1}
+#droidModel{font:600 11px/1.15 Fredoka;background:#2f6a87;color:#f0fdff;border-radius:8px;padding:1px 7px;justify-self:start;white-space:nowrap}
+#droid .battery{position:relative;height:15px;border-radius:10px;background:#201e31;overflow:hidden;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1.5px 1px #25304d24}
+#droid .battery i{position:absolute;inset:0 auto 0 0;border-radius:10px;background:linear-gradient(#8dffcf,#2fc48e);box-shadow:inset 0 -2px #239170;transition:width .3s}
+#droid .battery b{position:relative;font:700 10.5px Fredoka;color:#fff;text-shadow:0 1px 2px #102a24}
+#droid.low .battery i{background:linear-gradient(#ffd27f,#f08a3c);box-shadow:inset 0 -2px #c4612b}
+#droidStatus{font-size:11px;color:#5d6f8c;font-weight:700;line-height:1}
+#droid[data-state=dig] #droidStatus{color:#1d8a69}
+#droid[data-state=empty] #droidStatus{color:#c0533f}
+#droid[data-state=dig] #droidFace::after{content:'';position:absolute;inset:-5px;border-radius:50%;border:2.5px solid #4fe7f5;border-right-color:transparent;border-bottom-color:transparent;animation:droidSpin 1.1s linear infinite}
+#droid[data-state=empty] #droidFace{filter:grayscale(.75)}
+@keyframes droidSpin{to{rotate:360deg}}
+.label.gain.droid{color:#c9fff0;font-size:16px;text-shadow:0 1px 3px #0d3a33,0 0 7px #19b58c;animation-duration:1.4s;white-space:nowrap}
+.label.gain.droid.rare{color:#ffe9a8;font-size:19px;text-shadow:0 1px 3px #5a3412,0 0 9px #ffad33}
+.label.gain.droid.empty{color:#d9d4e6;font-size:14px;text-shadow:0 1px 3px #2b2440;opacity:.9}
+
+/* AI-Droid Setting tablet */
+.droidApp header h2 .droidFace{width:1.7em;height:1.7em}
+.droidHero{display:grid;grid-template-columns:auto 1fr;gap:clamp(12px,2vw,28px);align-items:center}
+.droidPortrait{width:clamp(92px,19vh,176px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 35%,#eefcff,#93cde6);box-shadow:inset 0 0 0 4px #fff,0 4px 0 #60456333;display:grid;place-items:center}
+.droidPortrait svg{width:80%;height:80%}
+.droidCard{display:grid;gap:9px}
+.droidCard label{font-size:13px;color:#7a5a7d}
+.nameRow{gap:8px}
+.nameRow input{flex:1;min-width:0;background:#fff;color:#3a2f4f;user-select:text;-webkit-user-select:text}
+.nameRow .main{min-height:36px;padding:6px 14px;font-size:14px}
+.modelRow{justify-content:space-between}
+.modelRow strong{font-size:clamp(18px,2vw,26px);color:#2f6a87}
+.droidGauge{display:grid;grid-template-columns:minmax(86px,auto) 1fr minmax(64px,auto);align-items:center;gap:10px}
+.droidGauge>span{font-size:14px;color:#5f4462}
+.droidGauge b{text-align:right;font-size:14px}
+.droidGauge .meter{height:13px}
+.droidGauge.dBat .meter i{background:linear-gradient(#8dffcf,#2fc48e)}
+.droidGauge.low .meter i{background:linear-gradient(#ffd27f,#f08a3c)}
+.cellList{display:grid;gap:8px}
+.cellRow{display:grid;grid-template-columns:44px 1fr auto auto;align-items:center;gap:10px;background:#fffbf3b8;border-radius:14px;padding:6px 12px;box-shadow:0 2px 5px #7761841a}
+.cellRow .gear-art{width:42px;height:42px}
+.cellRow span{display:grid;gap:1px}
+.cellRow small{color:#86708c;font-size:12px}
+/* One press starts or stops Auto Digging. */
+.digButton{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;flex:none;text-align:left;border-radius:18px;padding:10px 10px 10px 18px;background:#fffbf3;color:#4b3a5c;box-shadow:inset 0 0 0 2px #d9c7dc,0 3px 0 #6f557a2e}
+.digButton span{display:grid;gap:2px;min-width:0}
+.digButton b{font-size:16px}
+.digButton small{color:#86708c;font-size:12.5px}
+.digButton em{flex:none;font-style:normal;font-weight:600;border-radius:13px;padding:9px 16px;background:#655177;color:#fff;box-shadow:inset 0 -3px #4e395b}
+.digButton[aria-pressed=true]{background:linear-gradient(100deg,#e3fbff,#fffbf3 70%);box-shadow:inset 0 0 0 2px #7fd9ee,0 3px 0 #3f8aa333}
+.digButton[aria-pressed=true] em{background:#bc674e;box-shadow:inset 0 -3px #874b42}
+.shareNote{margin-top:-8px;color:#86708c;font-size:12.5px;padding-left:4px}
+/* Find list: item, name and chance per cell, two or three to a row. */
+.findList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.find{display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:7px;background:#fffbf3b8;border-radius:11px;padding:4px 9px 4px 5px;font-size:12.5px;line-height:1.2}
+.find .gear-art,.find i{width:30px;height:30px}
+.find i{display:grid;place-items:center;font-style:normal;color:#9b8fa8;font-size:17px}
+.find span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.find b{color:#896383;white-space:nowrap}
+.find.gear{box-shadow:inset 0 0 0 1.5px #f0c27a}.find.gear b{color:#c47a1d}
+.find.empty b{color:#8a8399}
+.find.locked{opacity:.55}.find.locked .gear-art{filter:grayscale(1)}
+.toggle.mini{padding:5px 6px 5px 10px;gap:6px;font-size:12px;border-radius:13px}
+.toggle.mini b{padding:3px 9px;font-size:12px}
+.cellRow .main{min-height:34px;padding:5px 12px;font-size:14px}
+.recover.shareRow,.recover.atRow{grid-template-columns:96px 1fr 64px}
+.droidApp .record{flex:none}
+.droidApp .record .meter{max-width:none}
+.shopNote{background:#fff1dc;border:1.5px dashed #e0a774}
+.droid-art{overflow:visible}
+@media(max-width:710px),(max-height:520px){
+  .droidHero{grid-template-columns:1fr;justify-items:center}
+  .droidCard{width:100%}
+  .droidPortrait{width:96px}
+  .cellRow{grid-template-columns:38px 1fr auto}
+  .cellRow .main{grid-column:2/4;justify-self:end}
+  .recover.shareRow,.recover.atRow{grid-template-columns:84px 1fr 48px}
+  .findList{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .digButton{padding:8px 8px 8px 14px}
+  .digButton em{padding:8px 12px}
+  .recover.shareRow input,.recover.atRow input{grid-row:auto;grid-column:auto;margin:0}
+  .recover.shareRow output,.recover.atRow output{grid-row:auto;grid-column:auto}
+  .droidGauge{grid-template-columns:70px 1fr 50px;gap:6px}
+}
+/* Narrow screens stack the droid card under the Character Card. */
+@media(max-width:760px){
+  #left{grid-auto-flow:row}
+  #droid{min-width:0;padding:5px 12px 5px 6px;gap:6px}
+  #droidFace{width:42px;height:42px}
+}
+@media(prefers-reduced-motion:reduce){
+  #droid[data-state=dig] #droidFace::after{animation:none}
+}

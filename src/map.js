@@ -1,6 +1,7 @@
 import {river,bridges,trees,LAB,limit,portals,houses} from './world.js'
 import {roads} from './terrain.js'
 import {catalog} from './catalog.js'
+import {digCell,digRings} from './droid.js'
 const star=new Path2D('M0 -1.14 L.34 -.38 1.1 -.33 .55 .19 .69 .94 0 .59 -.69 .94 -.55 .19 -1.1 -.33 -.34 -.38Z')
 const arrow=new Path2D('M0 1.36 L-.96 -.96 0 -.58 .96 -.96Z')
 const routes=roads.map(points=>{
@@ -91,6 +92,17 @@ export function map(canvas,state,me,heading=0,full=false){
     c.strokeText(name,0,gate.z-1.7);c.fillText(name,0,gate.z-1.7)
   }
   for(const p of state.players)if(me.area===p.area&&me.id!==p.id)dot(p.x,p.z,.58,'white')
+  // Our AI-Droid's dig spot.
+  if(me.dig?.area===me.area){
+    // The square the spiral can cover, then the cell being dug now.
+    const half=(digRings+.5)*digCell
+    c.save();c.strokeStyle='#63f6ff88';c.lineWidth=.25;c.setLineDash([.8,.6])
+    c.strokeRect(me.dig.ix*digCell-half,me.dig.iz*digCell-half,half*2,half*2);c.restore()
+    c.save();c.translate(me.dig.x,me.dig.z);c.rotate(-heading)
+    dot(0,0,.92,'#203a55');dot(0,0,.68,'#63f6ff')
+    c.fillStyle='#203a55';c.fillRect(-.12,-.42,.24,.84);c.fillRect(-.42,-.12,.84,.24)
+    c.restore()
+  }
   c.translate(me.x,me.z);c.rotate(-me.yaw)
   c.strokeStyle='white';c.lineWidth=.35;c.fillStyle='#272644'
   c.stroke(arrow);c.fill(arrow)

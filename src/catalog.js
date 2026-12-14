@@ -1,4 +1,5 @@
 import {derive,monsterStats,hitChance,mitigate} from './stats.js'
+import {droidGoods} from './droid.js'
 export const slots=['Headgear','Overhead-Gear','Facegear','Neckgear','Bodygear','Mainhand-Gear','Offhand-Gear','Leggear','Footgear','Handgear','Wristgear','Auragear']
 export const jobs=['Beginner','Vanguard']
 export const compatible=(id,job)=>id===5||id===6?!job:id>=14?!!job:true
@@ -29,8 +30,10 @@ export const items=[
   ['Orbit Guard','โล่สนามพลังของหน่วยสำรวจแนวหน้า เพิ่มพลังป้องกัน','def',3],
   ['Life Tonic','ฟื้นฟู HP ทันที','hp',45],
   ['Azure Tonic','ฟื้นฟู SP ทันที','energy',35],
-  ['Solar Tonic','เพิ่มพลังโจมตี 60 วินาที','boost',6]
-].map(([name,description,stat,value,element=null],id)=>({id,name,description,stat,value,element,category:id>=17?'usable':id===12||id===13?'quest':'gear',cooldown:id>=17?(id===19?60:8):0,slot:id>=17?null:slots[id>=14?(id===16?6:5):id]??null}))
+  ['Solar Tonic','เพิ่มพลังโจมตี 60 วินาที','boost',6],
+  // Items 20–29 are AI-Droid batteries and the ores it digs.
+  ...droidGoods
+].map(([name,description,stat,value,element=null,kind],id)=>({id,name,description,stat,value,element,category:kind??(id>=17?'usable':id===12||id===13?'quest':'gear'),cooldown:id>=17&&id<20?(id===19?60:8):0,slot:id>=17?null:slots[id>=14?(id===16?6:5):id]??null}))
 // Seconds to gather each ore, keyed by the deposit's item id.
 export const gatherSeconds={12:2}
 export const statNames={atk:'ATK',def:'DEF',speed:'SPD %',pulse:'Pulse',heal:'Regen'}

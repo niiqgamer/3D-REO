@@ -134,7 +134,7 @@ setInterval(()=>{
       const frame=s.needsSync?state:changes
       const players=frame.players.map(v=>{
         if(v.id===s.p.id)return v
-        const {config,worldUntil,party,guild,stock,vault,...avatar}=v
+        const {config,worldUntil,party,guild,stock,vault,droid,dig,...avatar}=v
         return avatar
       })
       ws.send(encode({...frame,players,events:frame.events.filter(e=>canReceive(e,s.p))}))

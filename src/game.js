@@ -3,8 +3,9 @@ import {derive,maxHP,maxSP,cleanStats,baseStats,freePoints,statKeys,statCap,rais
 import {elementScale,elementalDamage} from './elements.js'
 import {cuts,faces} from './cuts.js'
 import {groundLoot,inReach} from './ground.js'
-import {LAB,safe,zoneId,advance,dist,deposits,nests,route,allowed,portals,spawnPoint} from './world.js'
-import {climate,skillXP,tonics,autoSettings,nextSlot,attackScale,recoveryKeys,tentColors} from './field.js'
+import {LAB,safe,zoneId,mapId,advance,dist,deposits,nests,route,allowed,portals,spawnPoint} from './world.js'
+import {climate,skillXP,tonics,stockItems,autoSettings,nextSlot,attackScale,recoveryKeys,tentColors} from './field.js'
+import {droidState,droidName,droidXP,maxModel,maxShare,cells,cellCharge,digSeconds,drainPerSecond,restCharge,findXP,emptyXP,gearXP,rollFind,starterStock,spiral,digCell,digRefill,cellIndex,digTables} from './droid.js'
 export const XP=lv=>60+(lv-1)*36
 export {maxHP}
 export const cooldown=catalog.skills.map(s=>s.cooldown)
@@ -17,7 +18,7 @@ const random=(a,b)=>a+Math.random()*(b-a)
 const lookLimits={suit:4,skin:4,hairId:3,haircut:cuts.length,faceId:faces.length}
 const lookKeys=Object.keys(lookLimits)
 export const validName=name=>typeof name==='string'&&/^[\p{L}\p{M}0-9_]{2,14}$/u.test(name)
-const initial={skillLevel:1,skillExp:0,tent:0,worldUntil:0,party:'',guild:'',config:null,stats:null,stock:null,vault:null,offlineSince:0,
+const initial={skillLevel:1,skillExp:0,tent:0,worldUntil:0,party:'',guild:'',config:null,stats:null,stock:null,vault:null,offlineSince:0,droid:null,
   bytes:0,tokens:0,name:'REO',job:0,haircut:0,faceId:0,issued:false,lv:1,xp:0,sp:0,stone:0,research:0,ranks:[1,1,1],suit:0,skin:0,hairId:0,gear:starter,owned:Array.from({length:11},(_,i)=>i),kills:0,cores:0,cleared:[0,0,0]}
 export function fittingRoom(save={}){
   const p={...initial,...save}
@@ -26,8 +27,11 @@ export function fittingRoom(save={}){
   return look
 }
 export function publicPlayer(p){
-  const {bytes,tokens,path,dir,task,auto,contrib,pendingHit,pendingRoll,moveTTL,cursor,retaliate,offlineSince,chatAt,searchAt,planAt,picking,comboUntil,...rest}=p
+  const {bytes,tokens,dug,path,dir,task,auto,contrib,pendingHit,pendingRoll,moveTTL,cursor,retaliate,offlineSince,chatAt,searchAt,planAt,picking,comboUntil,...rest}=p
   if(pendingHit?.mode==='scan')rest.aim=pendingHit.id
+  // Coarse droid values keep an idle digging player out of every network delta.
+  if(rest.droid)rest.droid={...rest.droid,battery:Math.floor(rest.droid.battery*10)/10}
+  if(rest.dig)rest.dig={...rest.dig,time:Math.floor(rest.dig.time*2)/2}
   return rest
 }
 export function savePlayer(p){
@@ -65,8 +69,12 @@ export function createGame(db=catalog,clock=Date.now,idle=false,chance=()=>dice.
     p.cleared=[...p.cleared]
     p.ranks=db.skills.map(s=>p.ranks[s.id]??1)
     p.config=autoSettings(p.config??{},db)
-    p.stock={17:5,18:5,19:2,...p.stock}
+    p.stock={...starterStock,...p.stock}
     p.vault={...p.vault}
+    p.droid=droidState(p.droid)
+    p.dig=null
+    // Cells this droid dug recently, keyed area:ix:iz, until the elapsed time they refill.
+    p.dug=new Map()
     p.stats=cleanStats(p.stats,p.lv)
     p.energy=maxSP(p)
     p.hp=maxHP(p)
@@ -83,9 +91,12 @@ export function createGame(db=catalog,clock=Date.now,idle=false,chance=()=>dice.
     p.bytes+=bytes
     emit(p,'+'+bytes+' Bytes','byte',m.x,m.z,undefined,{total:p.bytes})
   }
+  // EXP Sharing moves a share of base EXP to the droid. Skill EXP still uses the full amount.
   function grant(p,xp){
-    p.xp+=xp
-    emit(p,'+'+xp+' XP','xp')
+    const shared=Math.round(xp*p.droid.share/100)
+    p.xp+=xp-shared
+    emit(p,'+'+(xp-shared)+' XP','xp')
+    if(shared)train(p,shared)
     const gained=Math.ceil(xp/2)
     p.skillExp+=gained
     emit(p,'+'+gained+' Skill EXP','skillxp')
@@ -102,6 +113,123 @@ export function createGame(db=catalog,clock=Date.now,idle=false,chance=()=>dice.
       p.energy=maxSP(p)
       p.hp=maxHP(p)
       emit(p,'เลเวล '+p.lv+'  •  ได้รับ 1 แต้มสกิล และ '+(Math.floor((p.lv-1)/5)+6)+' แต้มค่าสถานะ','level')
+    }
+  }
+  function train(p,exp){
+    const d=p.droid
+    if(d.model>=maxModel)return
+    d.exp+=exp
+    emit(p,'+'+exp+' Droid EXP','droidxp')
+    while(d.model<maxModel&&d.exp>=droidXP(d.model)){
+      d.exp-=droidXP(d.model)
+      d.model++
+      emit(p,d.name+' อัปเป็น Model '+d.model,'level')
+    }
+    if(d.model>=maxModel)d.exp=0
+  }
+  // The smallest enabled battery in the bag is used first.
+  function charge(p,id,auto=false){
+    const d=p.droid
+    if(!cells.includes(id)||!p.stock[id]||d.battery>=100)return false
+    const before=d.battery
+    d.battery=Math.min(100,d.battery+cellCharge(id))
+    p.stock[id]--
+    emit(p,(auto?'ชาร์จอัตโนมัติ':'ชาร์จ')+' '+d.name+' +'+Math.round(d.battery-before)+'% • '+db.items[id].name,'droid')
+    return true
+  }
+  function recharge(p){
+    const d=p.droid
+    if(d.battery>d.at)return
+    for(const id of cells)if(d.cells.includes(id)&&charge(p,id,true))return
+  }
+  function recall(p,text){
+    p.dig=null
+    emit(p,text,'info')
+  }
+  function droidStep(p,dt){
+    const d=p.droid,dig=p.dig
+    if(!dig){
+      if(safe(p))d.battery=Math.min(100,d.battery+dt*restCharge)
+      return
+    }
+    if(dig.area!==p.area)return recall(p,d.name+' หยุดขุดเพราะเปลี่ยนแมพ และกลับมาอยู่กับคุณแล้ว')
+    recharge(p)
+    if(d.battery<=0)return recall(p,'แบต '+d.name+' หมด • หยุดขุดและกลับมาหาคุณ')
+    d.battery=Math.max(0,d.battery-dt*drainPerSecond)
+    dig.time+=dt
+    if(dig.time<digSeconds)return
+    dig.time-=digSeconds
+    excavate(p)
+    if(!nextCell(p))recall(p,d.name+' ขุดรอบจุดนี้ครบแล้ว • สั่งขุดจุดใหม่ได้เลย')
+  }
+  // Move to the next cell of the spiral that is walkable, outside safe ground and not dug recently.
+  function nextCell(p){
+    const dig=p.dig
+    for(;dig.next<spiral.length;dig.next++){
+      const [dx,dz]=spiral[dig.next],ix=dig.ix+dx,iz=dig.iz+dz
+      const spot={x:ix*digCell,z:iz*digCell},key=dig.area+':'+ix+':'+iz
+      if((p.dug.get(key)??-1)>elapsed||!allowed(spot.x,spot.z)||safe(spot)||mapId(spot)!==dig.area)continue
+      dig.next++
+      Object.assign(dig,spot,{key})
+      return true
+    }
+    return false
+  }
+  // One cell: empty ground, a piece of gear for this zone, or ore.
+  function excavate(p){
+    const d=p.droid,dig=p.dig,at=[dig.x,dig.z]
+    if(p.dug.size>400)for(const [key,until] of p.dug)if(until<=elapsed)p.dug.delete(key)
+    p.dug.set(dig.key,elapsed+digRefill)
+    dig.cells++
+    const pool=(digTables[zoneId(dig)]?.gear??[]).filter(id=>!p.owned.includes(id)&&compatible(id,p.job))
+    const find=rollFind(d.model,chance,pool)
+    if(find.kind==='empty'){
+      emit(p,d.name+' ขุดช่องนี้แล้วไม่พบอะไร','droid',...at,undefined,{tier:-1,label:'ไม่พบอะไร'})
+      return train(p,emptyXP)
+    }
+    const name=db.items[find.item].name
+    dig.finds+=find.count
+    if(find.kind==='gear'){
+      p.owned.push(find.item)
+      emit(p,d.name+' ขุดพบอุปกรณ์ '+name+'!','droid',...at,undefined,{tier:5,label:name})
+      return train(p,gearXP)
+    }
+    p.stock[find.item]=(p.stock[find.item]??0)+find.count
+    emit(p,d.name+' ขุดพบ '+name+' +'+find.count,'droid',...at,undefined,{tier:find.tier,label:name+' +'+find.count})
+    if(find.cell){
+      p.stock[cells[0]]=(p.stock[cells[0]]??0)+1
+      dig.finds++
+      emit(p,d.name+' ขุดพบ '+db.items[cells[0]].name+' +1','droid',...at,undefined,{tier:0,label:db.items[cells[0]].name+' +1'})
+    }
+    train(p,findXP[find.tier])
+  }
+  function droidCommand(p,a){
+    const d=p.droid
+    if(a.op==='name'){
+      const name=droidName(a.name)
+      if(name)d.name=name
+    }else if(a.op==='share'&&Number.isInteger(a.value))d.share=Math.max(0,Math.min(maxShare,a.value))
+    else if(a.op==='at'&&Number.isInteger(a.value))d.at=Math.max(1,Math.min(95,a.value))
+    else if(a.op==='cells'&&Array.isArray(a.ids))d.cells=cells.filter(id=>a.ids.includes(id))
+    else if(a.op==='charge'){
+      if(!charge(p,a.id))emit(p,d.battery>=100?'แบต '+d.name+' เต็มแล้ว':'ไม่มีแบตเตอรี่ชนิดนี้ในกระเป๋า')
+    }else if(a.op==='dig'&&typeof a.on==='boolean'){
+      if(!a.on){
+        if(p.dig)recall(p,d.name+' หยุดขุดและกลับมาหาคุณ')
+        return
+      }
+      if(p.dead)return
+      if(safe(p))return emit(p,'ขุดในลานวิจัยหรือในเมืองไม่ได้ • ออกไปในเขตสำรวจก่อน')
+      recharge(p)
+      if(d.battery<=0)return emit(p,'แบต '+d.name+' หมด • ชาร์จก่อนสั่งขุด')
+      const moved=!!p.dig,before=p.dig
+      // The anchor is where the player stands. The droid works outward from that cell.
+      p.dig={ax:p.x,az:p.z,ix:cellIndex(p.x),iz:cellIndex(p.z),area:p.area,next:0,time:0,cells:before?.cells??0,finds:before?.finds??0}
+      if(!nextCell(p)){
+        p.dig=null
+        return emit(p,'รอบจุดนี้ขุดครบแล้ว • ลองย้ายไปจุดอื่น')
+      }
+      emit(p,d.name+(moved?' ย้ายไปขุดจุดใหม่':' เริ่มขุดรอบจุดนี้'),'droid',p.x,p.z)
     }
   }
   function stop(p){
@@ -345,6 +473,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false,chance=()=>dice.
     if(a.cmd==='tablet'){p.tablet=a.open===true;return}
     const {cmd,id}=a
     if(cmd==='say')return say(p,a)
+    if(cmd==='droid')return droidCommand(p,a)
     if(cmd==='config'&&a.config&&typeof a.config==='object'){
       p.config=autoSettings(a.config,db)
       if(p.running){
@@ -357,7 +486,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false,chance=()=>dice.
       return
     }
     if(cmd==='tent'&&Number.isInteger(id)&&tentColors[id])p.tent=id
-    if(cmd==='withdraw'&&[12,13,...tonics].includes(id)&&p.vault[id]){
+    if(cmd==='withdraw'&&[12,13,...stockItems].includes(id)&&p.vault[id]){
       const n=p.vault[id]
       if(id===12)p.stone+=n
       else if(id===13)p.cores+=n
@@ -404,7 +533,7 @@ export function createGame(db=catalog,clock=Date.now,idle=false,chance=()=>dice.
     if(cmd==='discard'&&a.confirm===true&&Number.isInteger(id)){
       if(id===12&&p.stone)p.stone--
       else if(id===13&&p.cores)p.cores--
-      else if(tonics.includes(id)&&p.stock[id])p.stock[id]--
+      else if(stockItems.includes(id)&&p.stock[id])p.stock[id]--
       else if(p.owned.includes(id)&&compatible(id,p.job)){
         p.gear=p.gear.filter(i=>i!==id)
         p.owned=p.owned.filter(i=>i!==id)
@@ -495,6 +624,8 @@ export function createGame(db=catalog,clock=Date.now,idle=false,chance=()=>dice.
     ground.step(dt)
     if(!idle)for(const n of nodes)n.time=Math.max(0,n.time-dt)
     for(const p of players.values()){
+      // A digging droid keeps working while its owner is down.
+      droidStep(p,dt)
       if(p.dead){
         p.dead=Math.max(0,p.dead-dt)
         if(!p.dead)Object.assign(p,{x:0,z:0,yaw:.22,hp:maxHP(p),pose:'idle',hit:0,action:0})

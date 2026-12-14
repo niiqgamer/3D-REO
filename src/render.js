@@ -63,6 +63,10 @@ export function createView(canvas){
   const actors=new Map(),mobs=[],crystals=[]
   const pointer=ring(.48,.072,0xffffff),select=ring(.87,.027,0xfffdf5)
   const friend=drone(),petShade=shadow(.947,.619)
+  // Mining beam and ground ring shown while the droid digs on its own.
+  const beam=new T.Mesh(new T.CylinderGeometry(.035,.26,1,18,1,true),new T.MeshBasicMaterial({color:0x63f6ff,transparent:true,opacity:.42,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending}))
+  const digRing=ring(.62,.07,0x63f6ff,.8),digArc=ring(.82,.045,0xffd36b,.9,Math.PI*1.2)
+  world.add(beam,digRing,digArc)
   const wave=ring(1,.063,0x57e6ff)
   const sparks=[]
   const rand=rng(73)
@@ -80,7 +84,7 @@ export function createView(canvas){
   const options={weather:true,quality:touch?'low':'high',zoomPercent:defaultZoom,
     get zoom(){return cameraScale(this.zoomPercent)},
     yaw:0,studio:false,angle:0,pose:'idle',elevation:0}
-  let time=0,sw=0,sh=0,marker=-20,pulse=-20,preview,portrait,viewID,botX=1.27,botZ=.06,heading=0
+  let time=0,sw=0,sh=0,marker=-20,pulse=-20,preview,portrait,viewID,botX=1.27,botZ=.06,botY=1.474,botArea=0,botTrip=false,heading=0
   function resize(){
     sw=innerWidth;sh=innerHeight
     const scale=options.quality==='low'?Math.min(1.34,devicePixelRatio):Math.min(1.85,devicePixelRatio)
@@ -273,12 +277,32 @@ export function createView(canvas){
     select.position.set(x,y+.015,z)
     select.visible=!p.dead
     select.scale.setScalar(1+.042*Math.sin(time*2.53))
-    const lag=Math.hypot(botX-x,botZ-z)>8?1:1-Math.exp(-dt*4)
-    botX=mix(botX,x+1.339*Math.cos(heading),lag)
-    botZ=mix(botZ,z-.089-1.339*Math.sin(heading),lag)
-    friend.position.set(botX,1.474+.097*Math.sin(time*2.43),botZ)
-    friend.rotation.set(.02,heading-.349+.17*Math.sin(time*1.51),.095*Math.cos(time*2.43))
-    petShade.position.set(botX,y+.017,botZ)
+    // The droid flies to its dig spot and back. Teleports (respawn, portal) still snap it to the hero.
+    const dig=p.dig?.area===p.area?p.dig:null
+    if(p.area!==botArea){botArea=p.area;botTrip=false;botX=x+1.28;botZ=z-.11}
+    const goalX=dig?dig.x+.42*Math.sin(time*.8):x+1.339*Math.cos(heading)
+    const goalZ=dig?dig.z+.42*Math.cos(time*.8):z-.089-1.339*Math.sin(heading)
+    if(dig)botTrip=true
+    const gap=Math.hypot(botX-goalX,botZ-goalZ)
+    if(botTrip&&!dig&&gap<1.5)botTrip=false
+    const lag=!botTrip&&gap>8?1:1-Math.exp(-dt*(botTrip?Math.max(1.6,9/Math.max(gap,1)):4))
+    botX=mix(botX,goalX,lag)
+    botZ=mix(botZ,goalZ,lag)
+    botY=mix(botY,dig&&gap<2?1.02:1.474,1-Math.exp(-dt*3))
+    friend.position.set(botX,botY+.097*Math.sin(time*2.43),botZ)
+    friend.rotation.set(dig&&gap<2?.38:.02,(dig?time*.8+Math.PI:heading-.349)+.17*Math.sin(time*1.51),.095*Math.cos(time*2.43))
+    petShade.position.set(botX,(dig?0:y)+.017,botZ)
+    const mining=!!dig&&gap<2
+    beam.visible=digRing.visible=digArc.visible=mining
+    if(mining){
+      beam.scale.set(1,botY-.1,1)
+      beam.position.set(botX,(botY-.1)/2,botZ)
+      beam.material.opacity=.3+.14*Math.sin(time*11)
+      digRing.position.set(dig.x,.05,dig.z)
+      digRing.scale.setScalar(1+.08*Math.sin(time*4))
+      digArc.position.set(dig.x,.06,dig.z)
+      digArc.rotation.z=time*2.2
+    }
     wave.visible=time-pulse<.68
     wave.scale.setScalar(.83+(time-pulse)*5.77)
     wave.material.opacity=clamp(1-(time-pulse)*1.5,0,1)

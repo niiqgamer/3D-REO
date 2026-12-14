@@ -142,7 +142,7 @@ export function tablet({view,client,self,close,navigate}){
     $('readout').scrollTop=0
     drawTab()
   }
-  const signature=p=>[...p.gear,'/',p.sp,...statKeys.map(k=>p.stats?.[k]),...p.ranks,p.lv,p.xp,p.stone,p.cores,p.kills,p.research,p.owned.length,p.job,p.ward,p.boost,...Object.values(p.stock),section===2?client.state.enemies.filter(m=>m.hp).length:0].join(':')
+  const signature=p=>[...p.gear,'/',p.sp,...statKeys.map(k=>p.stats?.[k]),...p.ranks,p.lv,p.xp,p.stone,p.cores,p.kills,p.research,p.owned.length,p.job,p.ward,p.boost,...Object.values(p.stock),p.droid?.battery>=100,section===2?client.state.enemies.filter(m=>m.hp).length:0].join(':')
   function drawTab(){
     stamp=signature(self())
     bag.ring()
