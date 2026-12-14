@@ -1,3 +1,4 @@
+import {blow} from './helpers.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {catalog,power} from '../src/catalog.js'
@@ -76,7 +77,7 @@ function fight(hp,clock=()=>0){
   m.x=m.homeX=4.65;m.z=m.homeZ=-10.23
   const a=g.add('first'),b=g.add('last'),other=g.add('visitor')
   for(const p of [a,b,other]){p.x=m.x;p.z=m.z}
-  m.max=m.hp=hp??power(a,0)+1
+  m.max=m.hp=typeof hp==='function'?hp(blow(a,m)):hp??blow(a,m)+1
   g.input(a,{cmd:'attack',id:0})
   run(g,4) // First contributor's beam lands before Nova Pulse.
   g.input(b,{cmd:'attack',id:0,skill:1})
@@ -97,9 +98,7 @@ function fight(hp,clock=()=>0){
 }
 
 test('the largest actual damage total owns the pile, including 90%, smaller leads and a tie',()=>{
-  const hit=power(createGame().add(1),0)
-  assert.equal(hit,18)
-  for(const [hp,first] of [[19,true],[20,true],[30,true],[36,true],[40,false]]){
+  for(const [hp,first] of [[h=>h+1,true],[h=>h+2,true],[h=>h+12,true],[h=>2*h,true],[h=>2*h+4,false]]){
     const {a,b,d,pickup,g,drops}=fight(hp)
     const owner=first?a:b
     assert.equal(d.owner,owner.id)
@@ -120,9 +119,10 @@ test('the largest actual damage total owns the pile, including 90%, smaller lead
 test('multiple hits count together and credit resets on the next spawn',()=>{
   const db={...catalog,nests:[nests[0]],drops:[{monster:8,item:17,chance:100}]}
   const g=createGame(db,()=>0),m=g.enemies[0],a=g.add('a'),b=g.add('b')
-  m.max=m.hp=66
+  const hit=blow(a,m)
+  m.max=m.hp=2*hit+30
   for(const p of [a,b]){p.x=m.x;p.z=m.z}
-  // Two basic hits remove 36. The other player lands the final hit for 30.
+  // Two basic hits land first. The other player lands the final hit for 30.
   g.input(a,{cmd:'attack',id:0})
   run(g,17)
   assert.equal(m.hp,30)

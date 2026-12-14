@@ -1,3 +1,5 @@
+import {blow} from './helpers.mjs'
+import {derive} from '../src/stats.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -31,13 +33,13 @@ test('the reader locks the original target and fires once at 40% despite a queue
   assert.equal(state.players[0].aim,undefined)
   assert.equal(state.players[0].pendingHit,undefined)
   assert.equal(savePlayer(hero).beam,undefined)
-  assert.equal(mob.hp,mob.max-power(hero,0))
+  assert.equal(mob.hp,mob.max-blow(hero,mob))
   assert.equal(other.hp,other.max)
   assert.equal(state.events.filter(e=>e.kind==='damage').length,1)
   game.step(.30)
   assert.equal(publicPlayer(hero).beam,undefined)
-  assert.ok(Math.abs(hero.cd[0]-(catalog.skills[0].cooldown-.5))<1e-6)
-  assert.equal(mob.hp,mob.max-power(hero,0))
+  assert.ok(Math.abs(hero.cd[0]-(catalog.skills[0].cooldown/derive(hero).aspd-.5))<1e-6)
+  assert.equal(mob.hp,mob.max-blow(hero,mob))
 })
 
 test('only the reader starts shooting at 4.2 units, and a killing beam survives deselection',()=>{

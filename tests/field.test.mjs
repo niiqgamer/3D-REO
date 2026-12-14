@@ -1,3 +1,5 @@
+import './helpers.mjs'
+import {maxHP} from '../src/stats.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,readdirSync,unlinkSync,rmdirSync} from 'node:fs'
@@ -39,7 +41,7 @@ test('passive patrols, selection, retaliation and HP changes',()=>{
   m.pause=0
   m.roam={x:m.x+.75,z:m.z}
   run(g,5)
-  assert.equal(p.hp,100)
+  assert.equal(p.hp,maxHP(p))
   assert.ok(g.enemies.every(v=>v.target===null))
   assert.ok(m.walking)
   p.x=m.x;p.z=m.z
@@ -50,7 +52,7 @@ test('passive patrols, selection, retaliation and HP changes',()=>{
   assert.equal(m.target,1)
   const hp=m.hp
   run(g,17)
-  assert.ok(m.hp<hp&&p.hp<100)
+  assert.ok(m.hp<hp&&p.hp<maxHP(p))
   g.input(p,{cmd:'go',x:1,z:-11})
   assert.equal(p.selected,null)
 })
@@ -108,7 +110,7 @@ test('HP and SP thresholds use separate supplies with independent cooldowns',()=
   const g=createGame(),p=g.add(1)
   p.config=autoSettings({all:false,targets:[],recovery:{hpSkill:{id:null},spSkill:{id:null},hpItem:{id:17,at:35},spItem:{id:18,at:40}}})
   g.input(p,{cmd:'auto',on:true})
-  p.energy=30;p.hp=36
+  p.energy=30;p.hp=38
   run(g,2)
   assert.deepEqual([p.stock[17],p.stock[18]],[5,5])
   p.energy=8;p.hp=20

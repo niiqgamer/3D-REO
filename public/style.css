@@ -51,7 +51,8 @@ svg{width:1.6em;height:1.6em;flex:none;vertical-align:middle}
 #tools .circle{width:58px;height:58px}
 kbd{font:900 12px/1 Fredoka,sans-serif;background:#30415e;border-radius:7px;box-shadow:0 2px 0 #1e2a44;color:white;min-width:21px;text-align:center;padding:4px 6px;display:inline-block}
 button kbd{position:absolute;bottom:-8px;right:-1px}
-#sp{position:absolute;right:-2px;top:-4px;background:#ed664e;color:white;border-radius:24px;padding:1px 7px;border:2px solid var(--paper)}
+#more.alert::after{content:'';position:absolute;right:-1px;top:-2px;width:13px;height:13px;border-radius:50%;background:#ed664e;border:2px solid var(--paper)}
+#sp,#statPoints{position:absolute;right:-2px;top:-4px;background:#ed664e;color:white;border-radius:24px;padding:1px 7px;border:2px solid var(--paper)}
 #actions{right:calc(var(--safeR) + 5px);bottom:calc(var(--safeB) + 7px);width:197px;height:168px}
 .power{border-radius:50%;background:linear-gradient(145deg,var(--hi),var(--lo));border:4px solid var(--paper);box-shadow:0 4px 0 #2d3d5c54,0 7px 19px #1d456d4f,inset 0 4px #ffffff47,inset 0 -5px #37306521;position:absolute;width:67px;height:67px;bottom:0}
 .power svg{width:63%;height:63%;filter:drop-shadow(0 3px 0 #2d446639)}

@@ -2,7 +2,9 @@ import {DatabaseSync} from 'node:sqlite'
 import {mkdirSync,readFileSync,readdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {elements} from './src/elements.js'
-import {catalog,starter} from './src/catalog.js'
+import {catalog,starter,families} from './src/catalog.js'
+// Monster HP before toughness, used to upgrade untouched rows only.
+const legacyHP=m=>Math.round(families[m.species][4]*(m.elite?2.35:1))
 import {tonics,autoSettings} from './src/field.js'
 import {nests,deposits} from './src/world.js'
 
@@ -28,6 +30,7 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
     CREATE TABLE IF NOT EXISTS announcements(id INTEGER PRIMARY KEY,channel TEXT CHECK(channel IN ('gm','system','announcement')),message TEXT,created_at INTEGER);
     CREATE TABLE IF NOT EXISTS inventory(player TEXT REFERENCES players(token) ON DELETE CASCADE,item INTEGER REFERENCES items(id),amount INTEGER CHECK(amount>=0),equipped INTEGER,PRIMARY KEY(player,item));
     CREATE TABLE IF NOT EXISTS player_skills(player TEXT REFERENCES players(token) ON DELETE CASCADE,skill INTEGER REFERENCES skills(id),rank INTEGER,PRIMARY KEY(player,skill));
+    CREATE TABLE IF NOT EXISTS player_stats(player TEXT REFERENCES players(token) ON DELETE CASCADE,stat TEXT,value INTEGER CHECK(value>=1),PRIMARY KEY(player,stat));
     CREATE TABLE IF NOT EXISTS player_quests(player TEXT REFERENCES players(token) ON DELETE CASCADE,quest INTEGER REFERENCES quests(id),completed INTEGER,PRIMARY KEY(player,quest));
 
   `)
@@ -47,8 +50,9 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
         for(const row of catalog[table])fill.run(row[key],row.id)
       }
     }
-    db.exec('PRAGMA user_version=5')
+    if(db.prepare('PRAGMA user_version').get().user_version<5)db.exec('PRAGMA user_version=5')
   })
+  migrateToughness()
   const statement=new Map()
   function sql(q){
     if(!statement.has(q))statement.set(q,db.prepare(q))
@@ -57,6 +61,14 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
   function atomic(fn){
     db.exec('BEGIN IMMEDIATE')
     try{fn();db.exec('COMMIT')}catch(err){db.exec('ROLLBACK');throw err}
+  }
+  function migrateToughness(){
+    if(db.prepare('PRAGMA user_version').get().user_version>=6)return
+    atomic(()=>{
+      const fix=db.prepare('UPDATE monsters SET hp=? WHERE id=? AND hp=?')
+      for(const m of catalog.monsters)fix.run(m.hp,m.id,legacyHP(m))
+      db.exec('PRAGMA user_version=6')
+    })
   }
   const content={}
   const tables={maps:catalog.maps,zones:catalog.zones,items:catalog.items,skills:catalog.skills,quests:catalog.quests,monsters:catalog.monsters,drops:catalog.drops,
@@ -86,6 +98,7 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
       for(const [id,n] of Object.entries(p.vault??{}))if(n)sql('INSERT INTO storage VALUES(?,?,?)').run(key,+id,n)
       sql('INSERT INTO field_state VALUES(?,?,?,?,?,?,?,?,?)').run(key,p.skillLevel??1,p.skillExp??0,p.tent??0,p.worldUntil??0,JSON.stringify(p.config??autoSettings()),p.offlineSince??0,p.party??'',p.guild??'')
       p.ranks.forEach((rank,id)=>sql('INSERT INTO player_skills VALUES(?,?,?)').run(key,id,rank))
+      for(const [stat,value] of Object.entries(p.stats??{}))if(Number.isInteger(value))sql('INSERT INTO player_stats VALUES(?,?,?)').run(key,stat,value)
       ;(p.cleared??[p.research,0,0]).forEach((count,id)=>sql('INSERT INTO player_quests VALUES(?,?,?)').run(key,id,count))
     })
   }
@@ -99,6 +112,7 @@ export function openWorld(directory=process.env.REO_DATA||'data'){
     return {...player,...field,config:field?JSON.parse(field.config):null,stock,vault,issued:!!player.issued,owned:rows.filter(r=>data.items[r.item]?.slot&&r.amount).map(r=>r.item),
       gear:rows.filter(r=>r.equipped).map(r=>r.item),stone:rows.find(r=>r.item===12)?.amount??0,cores:rows.find(r=>r.item===13)?.amount??0,
       ranks:sql('SELECT rank FROM player_skills WHERE player=? ORDER BY skill').all(key).map(r=>r.rank),
+      stats:Object.fromEntries(sql('SELECT stat,value FROM player_stats WHERE player=?').all(key).map(r=>[r.stat,r.value])),
       cleared:sql('SELECT completed FROM player_quests WHERE player=? ORDER BY quest').all(key).map(r=>r.completed)}
   }
   for(const file of readdirSync(directory)){

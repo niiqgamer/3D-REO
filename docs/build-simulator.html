@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>REO • Build Simulator</title>
+<style>
+@font-face{font-family:f;src:url(../public/fredoka.woff2)}
+@font-face{font-family:t;src:url(../public/mitr-400.woff2);font-weight:400}
+@font-face{font-family:t;src:url(../public/mitr-500.woff2);font-weight:500}
+@font-face{font-family:t;src:url(../public/mitr-600.woff2);font-weight:600}
+:root{--bg:#211d38;--panel:#2c2645;--panel2:#373051;--line:#463e66;--ink:#fff5e6;--ink2:#bfb7df;--ink3:#8f86b3;--gold:#ffcf79;--warn:#ff8a6b;--good:#7fe0a0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px f,t,sans-serif}
+main{max-width:1320px;margin:auto;padding:24px 20px 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:18px}
+h1{margin:0;font:700 30px f,t}h1 b{color:var(--gold)}
+h2{margin:0 0 12px;font:600 17px f,t;color:var(--gold)}
+h3{margin:14px 0 8px;font:500 14px f,t;color:var(--ink2)}
+small,.muted{color:var(--ink2)}
+.tag{letter-spacing:2px;font:600 13px f;color:var(--ink2)}
+.grid{display:grid;grid-template-columns:360px 1fr 300px;gap:16px;align-items:start}
+@media(max-width:1180px){.grid{grid-template-columns:360px 1fr}.grid>#pairs{grid-column:1/-1}}
+@media(max-width:780px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border-radius:18px;padding:16px 18px;margin-bottom:16px}
+.grid .panel{margin-bottom:0}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--gold)}
+button.on{background:var(--gold);color:#28223f;border-color:var(--gold)}
+input[type=number]{width:64px;background:#231e3b;border:1px solid var(--line);border-radius:8px;padding:4px 6px;text-align:right}
+select{background:#231e3b;border:1px solid var(--line);border-radius:8px;padding:4px 6px}
+.pool{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:12px}
+.left{font:700 22px f}.left.over{color:var(--warn)}
+.stat{display:grid;grid-template-columns:34px 1fr 64px;gap:4px 10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.chip{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font:700 18px f;color:#1d1830;background:var(--c)}
+.stat .nm{font:500 14px f,t}.stat .nm span{color:var(--ink3);font-size:12px}
+.stat .tip{grid-column:2/4;font-size:12px;color:var(--ink3);line-height:1.35}
+.stat input[type=range]{grid-column:1/4;width:100%;accent-color:var(--c)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.presets button{font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:620px){.cards{grid-template-columns:repeat(2,1fr)}}
+.card{background:var(--panel2);border-radius:14px;padding:10px 12px}
+.card .k{font-size:12px;color:var(--ink2)}.card .v{font:700 24px f;margin-top:2px}.card .s{font-size:12px;color:var(--ink3)}
+.bug{display:inline-block;margin-top:4px;font-size:11px;padding:2px 6px;border-radius:6px;background:#5a2d3a;color:#ffc2b3}
+.subs{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:6px 14px}
+.sub{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed var(--line);padding:5px 0;font-size:13.5px}
+.sub .l{color:var(--ink2)}.sub .l i{font-style:normal;color:var(--ink3);margin-left:3px}
+.sub .r{font:600 14px f;text-align:right;white-space:nowrap}
+.d{font:500 11px f;margin-left:4px}.d.up{color:var(--good)}.d.dn{color:var(--warn)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:620px){.two{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:6px 8px;text-align:right;white-space:nowrap}
+th{font:500 12px f,t;color:var(--ink2);border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+tbody tr{cursor:pointer}tbody tr:hover{background:#ffffff08}
+tbody tr.me{background:#ffcf7914}tbody tr.me td:first-child{color:var(--gold);font-weight:600}
+td.bar{position:relative}
+td.bar::before{content:'';position:absolute;right:8px;bottom:3px;height:3px;width:calc(var(--w)*0.8);background:#6b8cff;border-radius:2px;opacity:.7}
+.scroll{overflow-x:auto}
+.pair{padding:8px 0;border-top:1px solid var(--line)}
+.pair .h{display:flex;justify-content:space-between;font:500 14px f,t}
+.pair .why{font-size:12px;color:var(--ink3);margin:2px 0 6px}
+.meter{height:8px;background:#231e3b;border-radius:4px;position:relative;overflow:hidden}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:linear-gradient(90deg,var(--a),var(--b))}
+.meter b{position:absolute;top:0;bottom:0;width:2px;background:var(--panel)}
+.tier{font:600 12px f;color:var(--gold)}
+details{background:var(--panel);border-radius:18px;padding:14px 18px;margin-bottom:16px}
+summary{cursor:pointer;font:600 17px f,t;color:var(--gold)}
+.coef{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 18px;margin-top:6px}
+.coef label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--ink2);padding:3px 0}
+.coef label.chg{color:var(--gold)}
+.coef label.chg input{border-color:var(--gold)}
+.note{font-size:12.5px;color:var(--ink3);line-height:1.5;margin:8px 0 0}
+svg text{font-family:f,t,sans-serif}
+#tip{position:fixed;pointer-events:none;background:#14111f;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.45;display:none;z-index:9}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--gold);color:#28223f;padding:8px 14px;border-radius:10px;font:600 14px f,t;opacity:0;transition:opacity .2s}
+.toast.show{opacity:1}
+</style>
+<body>
+<main>
+<header>
+  <h1><b>REO</b>　Build Simulator</h1>
+  <span class="tag">PHYSICS STATS　/　ร่างทดลอง</span>
+</header>
+
+<div class="grid">
+  <section class="panel" id="alloc">
+    <h2>ลงแต้ม</h2>
+    <div class="pool">
+      <label>เลเวล <input type="number" id="level" min="1" max="300" step="1"></label>
+      <label>แต้มรวม <input type="number" id="pool" min="60" max="9999" step="10"></label>
+      <span class="muted" id="baseNote"></span>
+      <span>เหลือ <span class="left" id="left">0</span></span>
+    </div>
+    <div id="stats"></div>
+    <h3>บิ้วตัวอย่างจากเอกสาร</h3>
+    <div class="presets" id="presets"></div>
+    <div class="row">
+      <button id="reset">ล้างแต้ม</button>
+      <button id="pin">ปักหมุดเพื่อเทียบ</button>
+      <button id="link">คัดลอกลิงก์บิ้ว</button>
+    </div>
+    <p class="note" id="pinNote"></p>
+  </section>
+
+  <section class="panel" id="out">
+    <h2>ผลลัพธ์</h2>
+    <div class="cards" id="cards"></div>
+    <h3>ค่าสถานะย่อย 18 ช่อง <span class="muted" style="font-size:12px">· ≈ คือสูตรชั่วคราว ยังไม่มีในเอกสาร</span></h3>
+    <div class="subs" id="subs"></div>
+    <div class="two">
+      <div>
+        <h3>ดาเมจต่อวินาที (โดยประมาณ)</h3>
+        <div class="subs" style="grid-template-columns:1fr" id="dps"></div>
+      </div>
+      <div>
+        <h3>จำนวนครั้งที่ตีจนมอนสเตอร์ปัจจุบันตาย</h3>
+        <div class="subs" style="grid-template-columns:1fr" id="kills"></div>
+      </div>
+    </div>
+    <p class="note">DPS ของกายภาพคิดจากตีปกติ × ค่าเฉลี่ยคริ × ASPD ส่วนเวทคิดจาก MATK เฉลี่ย × ค่าเฉลี่ย Overload × จำนวนเป้า × ลูกโซ่ Overload ÷ รอบร่าย (ลดตามดีเลย์รวมและความเร็วร่าย) จำนวนครั้งที่ตีคูณ "สเกลเกม" แล้ว และยังไม่หัก DEF ของมอนสเตอร์</p>
+  </section>
+
+  <section class="panel" id="pairs">
+    <h2>ปฏิกิริยาคู่ <span class="muted" style="font-size:12px">(แนวคิด)</span></h2>
+    <p class="note" style="margin-top:0">ความแรงของคู่ = ค่าที่น้อยกว่าในคู่ ต้องลงทั้งสองค่าถึงจะได้ ระดับ 1/2/3 ที่ 30/50/70</p>
+    <div id="pairList"></div>
+  </section>
+</div>
+
+<section class="panel">
+  <h2>เทียบทุกบิ้ว</h2>
+  <div class="two" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)">
+    <div class="scroll"><table id="cmp"></table></div>
+    <div>
+      <svg id="plot" viewBox="0 0 520 330" width="100%" role="img" aria-label="กราฟ DPS เทียบกับ HP ที่รับได้จริงของแต่ละบิ้ว"></svg>
+      <p class="note" style="margin-top:2px">บิ้วที่ดีควรกระจายตามแนวโค้ง ถ้ามีจุดไหนอยู่ทั้งขวาและบนกว่าคนอื่นชัดเจน แปลว่าบิ้วนั้นดีกว่าทุกด้าน และผู้เล่นจะเลือกแต่บิ้วนั้น</p>
+    </div>
+  </div>
+  <p class="note">คลิกแถวเพื่อโหลดบิ้วนั้น · EHP = HP ÷ (1 − DEF %)</p>
+</section>
+
+<details id="tune">
+  <summary>ปรับสูตร</summary>
+  <p class="note">ค่าที่แก้จะเป็นสีทองและจำไว้ในเบราว์เซอร์นี้ กด "คัดลอกค่าสูตร" แล้ววางในแชทเพื่อเอาไปปรับเอกสารได้</p>
+  <div class="row">
+    <button id="copyCoef">คัดลอกค่าสูตร (JSON)</button>
+    <button id="resetCoef">คืนค่าตามเอกสาร</button>
+  </div>
+  <div id="coefGroups"></div>
+</details>
+</main>
+<div id="tip"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const STATS=[
+ {k:'M',l:'M',name:'Mass',th:'มวล',c:'#d46a26',tip:'ATK ตีใกล้ · DEF % · ดาเมจคริ / ลด Flee'},
+ {k:'V',l:'S',name:'Speed',th:'ความเร็ว',c:'#2c98cf',tip:'ASPD (คู่กับ Resonance) · Flee · อัตราคริ · ATK ตีไกล · โมเมนตัม'},
+ {k:'D',l:'H',name:'Hardness',th:'ความแข็ง',c:'#b3860f',tip:'Max HP · เจาะ DEF (ไม่เกิน 30%) · ดาเมจคริ / ลด SP Regen'},
+ {k:'E',l:'E',name:'Energy',th:'พลังงาน',c:'#9a7bf0',tip:'MATK Min · Max SP · เจาะ MDEF (ไม่เกิน 30%) · Overload / ลดหลบสมบูรณ์'},
+ {k:'F',l:'R',name:'Resonance',th:'สั่นพ้อง',c:'#5f9e1a',tip:'Hit · ASPD (คู่กับ Speed) · MDEF % · เจาะเกราะ / ช่วง MATK แคบลง'},
+ {k:'S',l:'C',name:'Chaos',th:'โกลาหล',c:'#e5559a',tip:'MATK Max · Overload · หลบ/แม่นยำสมบูรณ์ / ลด MATK Min'}]
+const COLOR=Object.fromEntries(STATS.map(s=>[s.k,s.c]))
+// internal keys stay M V D E F S; players see the letters in l (M S H E R C)
+const L=Object.fromEntries(STATS.map(s=>[s.k,s.l])),KEY=Object.fromEntries(STATS.map(s=>[s.l,s.k]))
+const show=b=>STATS.map(s=>s.l+b[s.k])
+const BASE=10
+const PRESETS=[
+ ['Juggernaut','ทุบหนัก',{M:95,D:80,V:25,E:15,F:15,S:10}],
+ ['Vanguard','พุ่งชน',{V:95,M:75,D:30,E:15,F:15,S:10}],
+ ['Railgunner','สไนเปอร์',{D:95,V:80,F:20,M:20,E:15,S:10}],
+ ['Barrage','ยิงรัว',{F:90,V:75,D:30,E:15,M:15,S:15}],
+ ['Resonator','คลื่นเสถียร',{E:95,F:80,S:20,V:20,D:15,M:10}],
+ ['Weaver','แปรปรวน',{S:95,E:80,F:25,D:15,V:15,M:10}],
+ ['Flat','เฉลี่ยทุกค่า',{M:40,V:40,D:40,E:40,F:40,S:40}]]
+const PAIRS=[
+ ['M','V','โมเมนตัม','ท่าพุ่งชนทำให้ล้มหรือกระเด็น'],
+ ['D','F','แตกร้าว','ตีซ้ำเป้าเดิมจนเกราะร้าว เจาะเกราะสะสม'],
+ ['E','S','ปฏิกิริยาลูกโซ่','Overload กระจายไปเป้าข้างเคียง'],
+ ['V','S','ควอนตัม','หลบสมบูรณ์แล้วโจมตีสวนฟรี'],
+ ['M','E','เกราะพลังงาน','ใช้ SP ดูดซับดาเมจ'],
+ ['F','E','คลื่นนิ่ง','ร่ายสกิลเดิมต่อเนื่องแล้วลดดีเลย์']]
+const MONSTERS=[['Velora',44],['Rook',104],['Koru',210],['Koru Elite',494]]
+
+// [group, key, label, default, step]
+const COEF=[
+ ['ระบบ','momentumK','ตัวคูณโมเมนตัม',0.03,0.01],
+ ['ระบบ','drT1','ผลตอบแทนลดลง: เริ่มที่',60,5],
+ ['ระบบ','drR2','  อัตราช่วงที่ 2',0.7,0.05],
+ ['ระบบ','drT2','  ช่วงที่ 3 เริ่มที่',90,5],
+ ['ระบบ','drR3','  อัตราช่วงที่ 3',0.4,0.05],
+ ['ระบบ','gameScale','สเกลเกม (คูณดาเมจ)',0.05,0.01],
+ ['ระบบ','drP1','DR ตามแต้ม: ช่วง 2 เริ่มที่ (สัดส่วนแต้มรวม)',0.25,0.05],
+ ['ระบบ','drP2','DR ตามแต้ม: ช่วง 3 เริ่มที่ (สัดส่วนแต้มรวม)',0.375,0.025],
+ ['แต้มแบบ RO','roStart','แต้มเริ่มต้นที่ Lv.1',50,1],
+ ['แต้มแบบ RO','roDiv','Lv.X → X+1 ได้ floor(X ÷ ค่านี้) + ...',5,1],
+ ['แต้มแบบ RO','roAdd','... + ค่านี้',6,1],
+ ['แต้มแบบ RO','statCap','ค่าสถานะสูงสุด',99,1],
+ ['แต้มต่อเลเวล','lvEarly','Lv.2 ถึงเลเวลต้น ได้ต่อเลเวล',6,1],
+ ['แต้มต่อเลเวล','lvEarlyEnd','เลเวลต้นสิ้นสุดที่',10,1],
+ ['แต้มต่อเลเวล','lvBase','หลังจากนั้นได้ต่อเลเวล',3,1],
+ ['แต้มต่อเลเวล','lvStep','เพิ่ม +1 ทุกกี่เลเวล',25,1],
+ ['ATK ตีใกล้ · เอกสาร','meleeM','M ×',2.2,0.1],
+ ['ATK ตีใกล้ · เอกสาร','meleeD','H ×',1.4,0.1],
+ ['ATK ตีไกล · เอกสาร','rangedV','S ×',2.0,0.1],
+ ['ATK ตีไกล · เอกสาร','rangedD','H ×',1.8,0.1],
+ ['ATK ตีไกล · เอกสาร','rangedF','R ×',1.2,0.1],
+ ['MATK · เอกสาร','minE','Min: E ×',2.0,0.1],
+ ['MATK · เอกสาร','minF','Min: R ×',1.2,0.1],
+ ['MATK · เอกสาร','minS','Min: − C ×',0.35,0.05],
+ ['MATK · เอกสาร','maxE','Max: E ×',2.2,0.1],
+ ['MATK · เอกสาร','maxS','Max: C ×',2.4,0.1],
+ ['MATK · เอกสาร','maxF','Max: R ×',0.6,0.1],
+ ['คริ / Overload · เอกสาร','critBase','ตัวคูณคริฐาน',1.4,0.05],
+ ['คริ / Overload · เอกสาร','critD','คริ: H ×',0.005,0.001],
+ ['คริ / Overload · เอกสาร','critM','คริ: M ×',0.003,0.001],
+ ['คริ / Overload · เอกสาร','ovBase','Overload ฐาน',1.3,0.05],
+ ['คริ / Overload · เอกสาร','ovS','Overload: C/(C+k) ×',0.6,0.05],
+ ['คริ / Overload · เอกสาร','ovK','Overload: k',100,10],
+ ['คริ / Overload · เอกสาร','ovE','Overload: E ×',0.002,0.001],
+ ['HP / SP · ร่าง','hpBase','HP ฐานอาชีพ: Lv.1',100,10],
+ ['HP / SP · ร่าง','hpLv','HP ฐานอาชีพ: × (Lv − 1)',12,1],
+ ['HP / SP · ร่าง','hpLv2','HP ฐานอาชีพ: × (Lv − 1)²',0.12,0.01],
+ ['HP / SP · ร่าง','hpPct','HP: ฐาน × (1 + H × ค่านี้ %)',1,0.1],
+ ['HP / SP · ร่าง','hpFlat','HP: + H ×',5,1],
+ ['HP / SP · ร่าง','hpE','HP (โล่พลังงาน): E ×',0,0.5],
+ ['HP / SP · ร่าง','spBase','SP ฐานอาชีพ: Lv.1',60,5],
+ ['HP / SP · ร่าง','spLv','SP ฐานอาชีพ: × (Lv − 1)',4,1],
+ ['HP / SP · ร่าง','spLv2','SP ฐานอาชีพ: × (Lv − 1)²',0.04,0.01],
+ ['HP / SP · ร่าง','spPct','SP: ฐาน × (1 + E × ค่านี้ %)',1,0.1],
+ ['HP / SP · ร่าง','spFlat','SP: + E ×',2,1],
+ ['HP / SP · ร่าง','regBase','SP Regen ฐาน /วิ',1,0.1],
+ ['HP / SP · ร่าง','regSp','SP Regen: + Max SP ×',0.01,0.005],
+ ['HP / SP · ร่าง','regD','SP Regen: − H × (ผลข้างเคียง)',0.01,0.005],
+ ['ป้องกัน · ร่าง','defCap','DEF % เพดาน',70,5],
+ ['ป้องกัน · ร่าง','defK','DEF %: k (M/(M+k))',180,10],
+ ['ป้องกัน · ร่าง','mdefCap','MDEF % เพดาน',70,5],
+ ['ป้องกัน · ร่าง','gearDef','DEF +หน่วย จากอุปกรณ์',0,1],
+ ['ป้องกัน · ร่าง','gearMdef','MDEF +หน่วย จากอุปกรณ์',0,1],
+ ['ป้องกัน · ร่าง','mdefK','MDEF %: k (R/(R+k))',180,10],
+ ['ความเร็ว · ร่าง','aspdBase','ASPD ฐาน (ครั้ง/วิ)',1,0.1],
+ ['ความเร็ว · ร่าง','aspdS','ASPD %: S ×',0.3,0.05],
+ ['ความเร็ว · ร่าง','aspdR','ASPD %: R ×',0.1,0.05],
+ ['ความเร็ว · ร่าง','aspdSR','ASPD %: √(S × R) ×',0.5,0.05],
+ ['ความเร็ว · ร่าง','aspdCap','ASPD เพดาน',3,0.1],
+ ['ความเร็ว · ร่าง','delayCap','ดีเลย์รวม % เพดาน',60,5],
+ ['ความเร็ว · ร่าง','gearDelay','ดีเลย์รวม % จากอุปกรณ์',0,1],
+ ['หลบ / แม่น · ร่าง','fleeV','Flee: S ×',1.5,0.1],
+ ['หลบ / แม่น · ร่าง','fleeF','Flee: R ×',0.5,0.1],
+ ['หลบ / แม่น · ร่าง','fleeM','Flee: − M ×',0.3,0.05],
+ ['หลบ / แม่น · ร่าง','hitF','Hit: R ×',1.5,0.1],
+ ['หลบ / แม่น · ร่าง','hitV','Hit: S ×',0.5,0.1],
+ ['หลบ / แม่น · ร่าง','pdCap','หลบสมบูรณ์ % เพดาน',30,5],
+ ['หลบ / แม่น · ร่าง','pdK','หลบสมบูรณ์: k',200,10],
+ ['หลบ / แม่น · ร่าง','pdE','หลบสมบูรณ์: − E ×',0.02,0.01],
+ ['หลบ / แม่น · ร่าง','phCap','แม่นยำสมบูรณ์ % เพดาน',30,5],
+ ['หลบ / แม่น · ร่าง','phK','แม่นยำสมบูรณ์: k',200,10],
+ ['หลบ / แม่น · ร่าง','phS','แม่นยำสมบูรณ์: น้ำหนัก C',0.7,0.1],
+ ['หลบ / แม่น · ร่าง','phF','แม่นยำสมบูรณ์: น้ำหนัก R',0.3,0.1],
+ ['อัตรา / เจาะ · ร่าง','crCap','อัตราคริ % เพดาน',60,5],
+ ['อัตรา / เจาะ · ร่าง','crK','อัตราคริ: k',150,10],
+ ['อัตรา / เจาะ · ร่าง','crV','อัตราคริ: น้ำหนัก S',0.6,0.1],
+ ['อัตรา / เจาะ · ร่าง','crD','อัตราคริ: น้ำหนัก H',0.4,0.1],
+ ['อัตรา / เจาะ · ร่าง','orCap','อัตรา Overload % เพดาน',60,5],
+ ['อัตรา / เจาะ · ร่าง','orK','อัตรา Overload: k',150,10],
+ ['อัตรา / เจาะ · ร่าง','orS','อัตรา Overload: น้ำหนัก C',0.7,0.1],
+ ['อัตรา / เจาะ · ร่าง','orE','อัตรา Overload: น้ำหนัก E',0.3,0.1],
+ ['อัตรา / เจาะ · ร่าง','penCap','เจาะ DEF % จากค่าสถานะ: เพดาน',30,1],
+ ['อัตรา / เจาะ · ร่าง','penRate','เจาะ DEF %: น้ำหนักรวม ×',0.3,0.05],
+ ['อัตรา / เจาะ · ร่าง','penD','เจาะ DEF: น้ำหนัก H',0.8,0.1],
+ ['อัตรา / เจาะ · ร่าง','penF','เจาะ DEF: น้ำหนัก R',0.2,0.1],
+ ['อัตรา / เจาะ · ร่าง','mpenCap','เจาะ MDEF % จากค่าสถานะ: เพดาน',30,1],
+ ['อัตรา / เจาะ · ร่าง','mpenRate','เจาะ MDEF %: น้ำหนักรวม ×',0.3,0.05],
+ ['อัตรา / เจาะ · ร่าง','mpenE','เจาะ MDEF: น้ำหนัก E',0.6,0.1],
+ ['อัตรา / เจาะ · ร่าง','mpenF','เจาะ MDEF: น้ำหนัก R',0.4,0.1],
+ ['เป้าหมาย (สมมติ)','tgtDef','DEF % ของเป้า',0,5],
+ ['เป้าหมาย (สมมติ)','tgtDefFlat','DEF +หน่วย ของเป้า',0,10],
+ ['เป้าหมาย (สมมติ)','tgtMdef','MDEF % ของเป้า',0,5],
+ ['เป้าหมาย (สมมติ)','tgtMdefFlat','MDEF +หน่วย ของเป้า',0,10],
+ ['เป้าหมาย (สมมติ)','critIgnorePct','คริข้าม DEF % ของเป้า (%)',100,10],
+ ['เป้าหมาย (สมมติ)','critIgnoreFlat','คริข้าม DEF +หน่วย ของเป้า (%)',100,10],
+ ['เป้าหมาย (สมมติ)','ovIgnorePct','Overload ข้าม MDEF % ของเป้า (%) · สกิลเวท',50,10],
+ ['เป้าหมาย (สมมติ)','ovIgnoreFlat','Overload ข้าม MDEF +หน่วย ของเป้า (%)',100,10],
+ ['DPS','magicCycle','รอบร่ายเวทฐาน (วิ)',1,0.1],
+ ['DPS','magicMult','ตัวคูณสกิลเวท',1,0.1],
+ ['DPS','castF','ความเร็วร่าย: R ×',0,0.001],
+ ['DPS','magicTargets','จำนวนเป้าเฉลี่ยของสกิลเวท',1,0.5],
+ ['DPS','groupSize','จำนวนมอนในกลุ่ม',1,1],
+ ['DPS','chainK','ลูกโซ่ Overload: × min(E,C)/100',0,0.1]]
+const DEF_C=Object.fromEntries(COEF.map(c=>[c[1],c[3]]))
+const DEF_OPT={fixMinMax:true,momentumOn:true,momentumMode:'doc',dr:false,drScale:false,costMode:false}
+const MOM_K={doc:0.03,sqrt:1,min:1.2}
+const STORE='reo-build-sim-v2'
+
+let C={...DEF_C},O={...DEF_OPT}
+try{const s=JSON.parse(localStorage.getItem(STORE)||'{}');Object.assign(C,s.C||{});Object.assign(O,s.O||{})}catch(e){}
+let pool=240,level=1
+// stat pool = 6 stats x base 10 + points earned from Lv.2 up to the level
+function gain(L){return L<=C.lvEarlyEnd?C.lvEarly:C.lvBase+Math.floor((L-1)/Math.max(1,C.lvStep))}
+// RO-style mode: stats start at 1 and raising x to x+1 costs more as x grows (iRO table, 1-130)
+const STEP=Array.from({length:301},(_,x)=>x<100?Math.floor((x-1)/10)+2:x<105?16:x<110?20:x<115?24:x<=120?28:x<125?32:36)
+const CUM=STEP.reduce((a,c,x)=>{a.push(x<2?0:a[x-1]+STEP[x-1]);return a},[])
+const B=()=>O.costMode?1:BASE
+const cap=()=>O.costMode?C.statCap:9999
+const cost=v=>O.costMode?CUM[Math.max(1,Math.min(300,v))]:v
+const spent=b=>STATS.reduce((a,s)=>a+cost(b[s.k]),0)
+function poolAt(lv){
+  if(O.costMode){let t=C.roStart;for(let X=1;X<lv;X++)t+=Math.floor(X/Math.max(1,C.roDiv))+C.roAdd;return t}
+  let t=BASE*6;for(let L=2;L<=lv;L++)t+=gain(L);return t
+}
+function levelFor(pl){let lv=1;while(lv<300&&poolAt(lv+1)<=pl)lv++;return lv}
+let build=Object.fromEntries(STATS.map(s=>[s.k,B()]))
+let pinned=null,pinnedName=''
+
+const $=id=>document.getElementById(id)
+const sum=b=>STATS.reduce((a,s)=>a+b[s.k],0)
+const pct=(x,cap,k)=>cap*x/(x+k)
+const fmt=(x,d=0)=>Number.isFinite(x)?x.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):'—'
+
+function eff(x){
+  if(!O.dr)return x
+  const {drR2:r2,drR3:r3}=C
+  const t1=O.drScale?pool*C.drP1:C.drT1,t2=O.drScale?pool*C.drP2:C.drT2
+  if(x<=t1)return x
+  if(x<=t2)return t1+(x-t1)*r2
+  return t1+(t2-t1)*r2+(x-t2)*r3
+}
+
+function compute(raw){
+  const s=Object.fromEntries(STATS.map(t=>[t.k,eff(raw[t.k])]))
+  const {M,V,D,E,F,S}=s
+  const r={eff:s}
+  r.melee=M*C.meleeM+D*C.meleeD
+  r.mom=!O.momentumOn?0:O.momentumMode==='sqrt'?Math.sqrt(M*V)*C.momentumK:O.momentumMode==='min'?Math.min(M,V)*C.momentumK:M*V*C.momentumK
+  r.meleeTotal=r.melee+r.mom
+  r.ranged=V*C.rangedV+D*C.rangedD+F*C.rangedF
+  r.mn=Math.max(1,E*C.minE+F*C.minF-S*C.minS)
+  r.mxRaw=E*C.maxE+S*C.maxS+F*C.maxF
+  r.bug=r.mn>r.mxRaw
+  r.mx=O.fixMinMax?Math.max(r.mn,r.mxRaw):r.mxRaw
+  r.matk=(r.mn+r.mx)/2
+  r.critMult=C.critBase+D*C.critD+M*C.critM
+  r.ovMult=C.ovBase+S/(S+C.ovK)*C.ovS+E*C.ovE
+  const lv1=level-1
+  r.hpBase=C.hpBase+lv1*C.hpLv+lv1*lv1*C.hpLv2
+  r.hp=r.hpBase*(1+D*C.hpPct/100)+D*C.hpFlat+E*C.hpE
+  r.spBase=C.spBase+lv1*C.spLv+lv1*lv1*C.spLv2
+  r.sp=r.spBase*(1+E*C.spPct/100)+E*C.spFlat
+  r.regen=Math.max(0.2,C.regBase+r.sp*C.regSp-D*C.regD)
+  r.defPct=pct(M,C.defCap,C.defK)
+  r.defFlat=C.gearDef
+  r.mdefPct=pct(F,C.mdefCap,C.mdefK)
+  r.mdefFlat=C.gearMdef
+  r.aspdPct=V*C.aspdS+F*C.aspdR+Math.sqrt(V*F)*C.aspdSR
+  r.aspd=Math.min(C.aspdCap,C.aspdBase*(1+r.aspdPct/100))
+  r.delay=Math.min(C.delayCap,C.gearDelay)
+  r.flee=Math.max(0,V*C.fleeV+F*C.fleeF-M*C.fleeM)
+  r.hit=F*C.hitF+V*C.hitV
+  r.pd=Math.max(0,pct(S,C.pdCap,C.pdK)-E*C.pdE)
+  r.ph=pct(S*C.phS+F*C.phF,C.phCap,C.phK)
+  r.critRate=pct(V*C.crV+D*C.crD,C.crCap,C.crK)
+  r.ovRate=pct(S*C.orS+E*C.orE,C.orCap,C.orK)
+  r.pen=Math.min(C.penCap,(D*C.penD+F*C.penF)*C.penRate)
+  r.mpen=Math.min(C.mpenCap,(E*C.mpenE+F*C.mpenF)*C.mpenRate)
+  // damage order: penetration lowers target DEF % -> DEF % -> DEF + -> crit/Overload (element would come last)
+  const cr=r.critRate/100,defEff=C.tgtDef*(1-r.pen/100)
+  const defCrit=defEff*(1-C.critIgnorePct/100),flatCrit=C.tgtDefFlat*(1-C.critIgnoreFlat/100)
+  const phys=atk=>{
+    const normal=Math.max(1,atk*(1-defEff/100)-C.tgtDefFlat)
+    const crit=Math.max(1,atk*(1-defCrit/100)-flatCrit)*r.critMult
+    return normal*(1-cr)+crit*cr
+  }
+  const orr=r.ovRate/100,mdefEff=C.tgtMdef*(1-r.mpen/100)
+  const mdefOv=mdefEff*(1-C.ovIgnorePct/100),flatOv=C.tgtMdefFlat*(1-C.ovIgnoreFlat/100)
+  r.hitMelee=phys(r.meleeTotal)
+  r.hitRanged=phys(r.ranged)
+  const m0=r.matk*C.magicMult
+  r.hitMagic=Math.max(1,m0*(1-mdefEff/100)-C.tgtMdefFlat)*(1-orr)+Math.max(1,m0*(1-mdefOv/100)-flatOv)*r.ovMult*orr
+  r.dpsMelee=r.hitMelee*r.aspd
+  r.dpsRanged=r.hitRanged*r.aspd
+  r.cycle=C.magicCycle*(1-r.delay/100)/(1+F*C.castF)
+  r.chain=1+r.ovRate/100*Math.max(0,C.groupSize-1)*C.chainK*Math.min(E,S)/100
+  r.dpsMagic=r.hitMagic*C.magicTargets*r.chain/r.cycle
+  const best=[['ตีใกล้',r.dpsMelee,r.hitMelee],['ตีไกล',r.dpsRanged,r.hitRanged],['เวท',r.dpsMagic,r.hitMagic]].sort((a,b)=>b[1]-a[1])[0]
+  r.bestType=best[0];r.dps=best[1];r.bestHit=best[2]
+  r.ehp=r.hp/(1-r.defPct/100)
+  r.ehpM=r.hp/(1-r.mdefPct/100)
+  return r
+}
+
+// ---------- allocation UI ----------
+function buildStats(){
+  $('stats').innerHTML=STATS.map(s=>`
+    <div class="stat" style="--c:${s.c}">
+      <div class="chip">${s.l}</div>
+      <div class="nm">${s.name} <span>${s.th}</span></div>
+      <input type="number" id="n${s.k}" min="${BASE}" step="1" aria-label="${s.name}">
+      <div class="tip">${s.tip}</div>
+      <input type="range" id="r${s.k}" min="${BASE}" step="1" aria-label="${s.name}">
+    </div>`).join('')
+  for(const s of STATS){
+    $('r'+s.k).addEventListener('input',e=>setStat(s.k,+e.target.value))
+    $('n'+s.k).addEventListener('change',e=>setStat(s.k,+e.target.value))
+  }
+  $('presets').innerHTML=PRESETS.map((p,i)=>`<button data-i="${i}" title="${p[1]}">${p[0]}</button>`).join('')
+  $('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(b)loadPreset(+b.dataset.i)})
+}
+function setStat(k,v){
+  v=Math.max(B(),Math.min(cap(),Math.round(v)||B()))
+  const others=spent(build)-cost(build[k])
+  while(v>B()&&others+cost(v)>pool)v--
+  build[k]=v
+  update()
+}
+// scale a build's free points to another pool, keeping its shape
+function fit(b,pl,src=B()){
+  const w=Object.fromEntries(STATS.map(s=>[s.k,Math.max(0,b[s.k]-src)]))
+  if(!O.costMode){
+    const free=pl-BASE*6,cur=STATS.reduce((a,s)=>a+w[s.k],0)
+    if(cur<=0||free<0)return Object.fromEntries(STATS.map(s=>[s.k,BASE+w[s.k]]))
+    const f=free/cur,out={},frac=[]
+    for(const s of STATS){const x=w[s.k]*f;out[s.k]=BASE+Math.floor(x);frac.push([x%1,s.k])}
+    let rem=pl-sum(out)
+    frac.sort((a,c)=>c[0]-a[0]);for(const [,k] of frac){if(rem<=0)break;out[k]++;rem--}
+    return out
+  }
+  // cost mode: find the largest scale whose total cost fits, then spend leftovers on the biggest stats
+  const make=f=>Object.fromEntries(STATS.map(s=>[s.k,Math.min(cap(),1+Math.floor(w[s.k]*f))]))
+  let lo=0,hi=50
+  for(let i=0;i<40;i++){const m=(lo+hi)/2;spent(make(m))<=pl?lo=m:hi=m}
+  const out=make(lo),order=STATS.map(s=>s.k).sort((a,c)=>w[c]-w[a])
+  let moved=true
+  while(moved){moved=false;for(const k of order)if(w[k]>0&&out[k]<cap()&&spent(out)-cost(out[k])+cost(out[k]+1)<=pl){out[k]++;moved=true}}
+  return out
+}
+const presetAt=i=>fit(PRESETS[i][2],pool,BASE)
+function loadPreset(i){
+  build=presetAt(i)
+  update()
+}
+
+// ---------- render ----------
+function delta(cur,old,d=0,lowGood=false){
+  if(old==null)return ''
+  const x=cur-old
+  if(Math.abs(x)<Math.pow(10,-d)/2)return ''
+  const good=lowGood?x<0:x>0
+  return `<span class="d ${good?'up':'dn'}">${x>0?'+':''}${fmt(x,d)}</span>`
+}
+function render(){
+  const left=pool-spent(build)
+  $('baseNote').textContent=O.costMode?'ค่าเริ่ม 1 · ค่าสูงขึ้นใช้แต้มมากขึ้น · สูงสุด '+C.statCap:'ฐานค่าละ 10 · เปลี่ยนเลเวลแล้วบิ้วย่อ/ขยายตามสัดส่วนเดิม'
+  $('left').textContent=left
+  $('left').className='left'+(left<0?' over':'')
+  level=levelFor(pool)
+  $('pool').value=pool
+  if(document.activeElement!==$('level'))$('level').value=level
+  for(const s of STATS){
+    const r=$('r'+s.k),n=$('n'+s.k)
+    r.min=B();n.min=B()
+    r.max=O.costMode?C.statCap:Math.max(BASE,pool-BASE*5);n.max=r.max
+    r.value=build[s.k];n.value=build[s.k]
+  }
+  document.querySelectorAll('#presets button').forEach((b,i)=>{
+    const p=presetAt(i);b.classList.toggle('on',STATS.every(s=>p[s.k]===build[s.k]))
+  })
+  const r=compute(build),p=pinned?compute(pinned):null
+  const P=k=>p?p[k]:null
+
+  $('cards').innerHTML=[
+    ['ATK ตีใกล้',fmt(r.meleeTotal),`ฐาน ${fmt(r.melee)} + โมเมนตัม ${fmt(r.mom)}`,delta(r.meleeTotal,P('meleeTotal'))],
+    ['ATK ตีไกล',fmt(r.ranged),'S · H · R',delta(r.ranged,P('ranged'))],
+    ['MATK',`${fmt(r.mn)}~${fmt(r.mx)}`,`เฉลี่ย ${fmt(r.matk)}`+(r.bug?`<br><span class="bug">${O.fixMinMax?'สูตรเอกสารได้ Min > Max (แก้ให้แล้ว)':'Min > Max ตามสูตรเอกสาร'}</span>`:''),delta(r.matk,P('matk'))],
+    ['DPS สูงสุด',fmt(r.dps),`สาย${r.bestType}`,delta(r.dps,P('dps'))]
+  ].map(([k,v,s,d])=>`<div class="card"><div class="k">${k}</div><div class="v">${v}${d}</div><div class="s">${s}</div></div>`).join('')
+
+  const subs=[
+    ['ATK ใกล้ / ไกล','',`${fmt(r.meleeTotal)} / ${fmt(r.ranged)}`,''],
+    ['MATK Min~Max','',`${fmt(r.mn)}~${fmt(r.mx)}`,''],
+    ['DEF % / +หน่วย','≈',`${fmt(r.defPct,1)}% / ${fmt(r.defFlat)}`,delta(r.defPct,P('defPct'),1)],
+    ['MDEF % / +หน่วย','≈',`${fmt(r.mdefPct,1)}% / ${fmt(r.mdefFlat)}`,delta(r.mdefPct,P('mdefPct'),1)],
+    ['HP','≈',fmt(r.hp),delta(r.hp,P('hp'))],
+    ['SP / Regen','≈',`${fmt(r.sp)} / ${fmt(r.regen,2)}`,delta(r.sp,P('sp'))],
+    ['ASPD (ครั้ง/วิ)','≈',fmt(r.aspd,2),delta(r.aspd,P('aspd'),2)],
+    ['ดีเลย์รวม (อุปกรณ์)','','−'+fmt(r.delay,1)+'%',delta(r.delay,P('delay'),1)],
+    ['Flee','≈',fmt(r.flee),delta(r.flee,P('flee'))],
+    ['Hit','≈',fmt(r.hit),delta(r.hit,P('hit'))],
+    ['หลบสมบูรณ์','≈',fmt(r.pd,1)+'%',delta(r.pd,P('pd'),1)],
+    ['แม่นยำสมบูรณ์','≈',fmt(r.ph,1)+'%',delta(r.ph,P('ph'),1)],
+    ['อัตราคริ','≈',fmt(r.critRate,1)+'%',delta(r.critRate,P('critRate'),1)],
+    ['ดาเมจคริ','','+'+fmt((r.critMult-1)*100)+'%',delta((r.critMult-1)*100,p&&(p.critMult-1)*100)],
+    ['อัตรา Overload','≈',fmt(r.ovRate,1)+'%',delta(r.ovRate,P('ovRate'),1)],
+    ['ดาเมจ Overload','','+'+fmt((r.ovMult-1)*100)+'%',delta((r.ovMult-1)*100,p&&(p.ovMult-1)*100)],
+    ['เจาะ DEF','≈',fmt(r.pen,1)+'%',delta(r.pen,P('pen'),1)],
+    ['เจาะ MDEF','≈',fmt(r.mpen,1)+'%',delta(r.mpen,P('mpen'),1)]]
+  $('subs').innerHTML=subs.map(([l,i,v,d])=>`<div class="sub"><span class="l">${l}<i>${i}</i></span><span class="r">${v}${d}</span></div>`).join('')
+
+  $('dps').innerHTML=[
+    ['ตีใกล้',r.dpsMelee,P('dpsMelee')],['ตีไกล',r.dpsRanged,P('dpsRanged')],['เวท',r.dpsMagic,P('dpsMagic')],
+  ].map(([l,v,o])=>`<div class="sub"><span class="l">${l}</span><span class="r">${fmt(v)}${delta(v,o)}</span></div>`).join('')
+   +`<div class="sub"><span class="l">EHP กายภาพ / เวท</span><span class="r">${fmt(r.ehp)} / ${fmt(r.ehpM)}${delta(r.ehp,P('ehp'))}</span></div>`
+
+  const per=r.bestHit*C.gameScale
+  $('kills').innerHTML=`<div class="sub"><span class="l">ดาเมจต่อครั้งหลังคูณสเกล</span><span class="r">${fmt(per,1)}</span></div>`
+   +MONSTERS.map(([n,hp])=>`<div class="sub"><span class="l">${n} <i>HP ${hp}</i></span><span class="r">${per>0?fmt(Math.ceil(hp/per)):'—'} ครั้ง</span></div>`).join('')
+
+  $('pairList').innerHTML=PAIRS.map(([a,b,n,why])=>{
+    const v=Math.min(r.eff[a],r.eff[b]),tier=v>=70?3:v>=50?2:v>=30?1:0
+    return `<div class="pair"><div class="h"><span>${L[a]}+${L[b]} · ${n}</span><span class="tier">${tier?'ระดับ '+tier:'—'} <span class="muted" style="font-weight:400">${fmt(v)}</span></span></div>
+      <div class="why">${why}</div>
+      <div class="meter" style="--a:${COLOR[a]};--b:${COLOR[b]}"><i style="width:${Math.min(100,v)}%"></i><b style="left:30%"></b><b style="left:50%"></b><b style="left:70%"></b></div></div>`
+  }).join('')
+
+  $('pinNote').textContent=pinned?`ตัวเลขสีเขียว/แดงคือส่วนต่างจากบิ้วที่ปักหมุด (${pinnedName}) กดอีกครั้งเพื่อปักหมุดบิ้วปัจจุบันแทน`:''
+  renderCompare(r)
+  renderCoefState()
+  save()
+}
+
+function renderCompare(cur){
+  const rows=PRESETS.map((p,i)=>{const b=presetAt(i);return {name:p[0],th:p[1],b,r:compute(b)}})
+  const isPreset=rows.findIndex(x=>STATS.every(s=>x.b[s.k]===build[s.k]))
+  if(isPreset<0)rows.push({name:'บิ้วปัจจุบัน',th:'',b:{...build},r:cur,me:true})
+  else rows[isPreset].me=true
+  const cols=[['ATK ใกล้','meleeTotal',0],['ATK ไกล','ranged',0],['MATK เฉลี่ย','matk',0],['DPS สูงสุด','dps',0],['EHP','ehp',0],['Flee','flee',0],['คริ %','critRate',1],['OL %','ovRate',1]]
+  const max=Object.fromEntries(cols.map(c=>[c[1],Math.max(...rows.map(x=>x.r[c[1]]))||1]))
+  $('cmp').innerHTML=`<thead><tr><th>บิ้ว</th>${cols.map(c=>`<th>${c[0]}</th>`).join('')}<th>สาย</th></tr></thead><tbody>`
+   +rows.map((x,i)=>`<tr data-i="${i}" class="${x.me?'me':''}"><td title="${x.th}">${x.name}</td>${cols.map(c=>`<td class="bar" style="--w:${(x.r[c[1]]/max[c[1]]*100).toFixed(1)}%">${fmt(x.r[c[1]],c[2])}</td>`).join('')}<td>${x.r.bestType}</td></tr>`).join('')+'</tbody>'
+  $('cmp').querySelectorAll('tbody tr').forEach(tr=>tr.addEventListener('click',()=>{
+    const i=+tr.dataset.i;if(i<PRESETS.length)loadPreset(i)
+  }))
+  renderPlot(rows)
+}
+
+function nice(max){const p=Math.pow(10,Math.floor(Math.log10(max)));const m=max/p;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p}
+function axis(max){const st=nice((max||1)/4);return {st,top:st*Math.ceil(max*1.05/st)}}
+function renderPlot(rows){
+  const W=520,H=330,L=54,R=16,T=14,B=44
+  const ax=axis(Math.max(...rows.map(x=>x.r.ehp))),ay=axis(Math.max(...rows.map(x=>x.r.dps)))
+  const xm=ax.top,ym=ay.top
+  const X=v=>L+v/xm*(W-L-R),Y=v=>H-B-v/ym*(H-T-B)
+  let g=''
+  for(let yv=0;yv<=ym+1e-9;yv+=ay.st){
+    g+=`<line x1="${L}" x2="${W-R}" y1="${Y(yv)}" y2="${Y(yv)}" stroke="#463e66" stroke-width="1"/>`
+    g+=`<text x="${L-8}" y="${Y(yv)+4}" text-anchor="end" font-size="11" fill="#8f86b3">${fmt(yv)}</text>`
+  }
+  for(let xv=0;xv<=xm+1e-9;xv+=ax.st)g+=`<text x="${X(xv)}" y="${H-B+18}" text-anchor="middle" font-size="11" fill="#8f86b3">${fmt(xv)}</text>`
+  g+=`<text x="${(L+W-R)/2}" y="${H-6}" text-anchor="middle" font-size="12" fill="#bfb7df">EHP (ความทน) →</text>`
+  g+=`<text x="14" y="${(T+H-B)/2}" text-anchor="middle" font-size="12" fill="#bfb7df" transform="rotate(-90 14 ${(T+H-B)/2})">DPS สูงสุด →</text>`
+  const pts=rows.map((x,i)=>({x:X(x.r.ehp),y:Y(x.r.dps),row:x,i}))
+  // nudge labels apart vertically when they would overlap
+  const placed=[]
+  for(const p of [...pts].sort((a,b)=>a.y-b.y)){
+    p.anchor=p.x>W-110?'end':'start'
+    p.ly=p.y+4
+    for(const q of placed)if(Math.abs(q.x-p.x)<90&&Math.abs(q.ly-p.ly)<13)p.ly=q.ly+13
+    placed.push(p)
+  }
+  for(const p of pts){
+    const me=p.row.me,dx=p.anchor==='end'?-10:10
+    g+=`<g class="pt" data-i="${p.i}"><circle cx="${p.x}" cy="${p.y}" r="14" fill="transparent"/>`
+    g+=`<circle cx="${p.x}" cy="${p.y}" r="${me?7:5}" fill="${me?'#ffcf79':'#6b8cff'}" stroke="#2c2645" stroke-width="2"/>`
+    g+=`<text x="${p.x+dx}" y="${p.ly}" text-anchor="${p.anchor}" font-size="11.5" fill="${me?'#ffcf79':'#fff5e6'}">${p.row.name}</text></g>`
+  }
+  $('plot').innerHTML=g
+  $('plot').querySelectorAll('.pt').forEach(el=>{
+    const x=rows[+el.dataset.i]
+    el.addEventListener('mousemove',e=>showTip(e,`<b style="color:#ffcf79">${x.name}</b> ${x.th}<br>${STATS.map(s=>s.l+' '+x.b[s.k]).join(' · ')}<br>DPS ${fmt(x.r.dps)} (สาย${x.r.bestType}) · EHP ${fmt(x.r.ehp)}`))
+    el.addEventListener('mouseleave',hideTip)
+  })
+}
+function showTip(e,html){const t=$('tip');t.innerHTML=html;t.style.display='block';t.style.left=Math.min(innerWidth-t.offsetWidth-8,e.clientX+14)+'px';t.style.top=(e.clientY+14)+'px'}
+function hideTip(){$('tip').style.display='none'}
+
+// ---------- coefficients ----------
+function buildCoef(){
+  const groups=[...new Set(COEF.map(c=>c[0]))]
+  let h=`<h3>ตัวเลือก</h3><div class="coef">
+    <label id="lfix">แก้บั๊ก MATK Min > Max <input type="checkbox" id="fixMinMax"></label>
+    <label id="lmomOn">นับโมเมนตัม (กำลังพุ่งชน) <input type="checkbox" id="momentumOn"></label>
+    <label id="lmode">รูปแบบโมเมนตัม <select id="momentumMode"><option value="doc">M × S × k (เอกสาร)</option><option value="sqrt">√(M × S) × k</option><option value="min">min(M, S) × k</option></select></label>
+    <label id="ldr">ผลตอบแทนลดลง <input type="checkbox" id="dr"></label>
+    <label id="ldrs">จุด DR ขยายตามแต้มรวม <input type="checkbox" id="drScale"></label>
+    <label id="lcost">แต้มแบบ RO (ค่าเริ่ม 1, ยิ่งสูงยิ่งใช้แต้มมาก) <input type="checkbox" id="costMode"></label></div>`
+  for(const g of groups){
+    h+=`<h3>${g}</h3><div class="coef">`+COEF.filter(c=>c[0]===g).map(c=>`<label id="l_${c[1]}">${c[2]} <input type="number" step="${c[4]}" data-k="${c[1]}"></label>`).join('')+'</div>'
+  }
+  $('coefGroups').innerHTML=h
+  $('coefGroups').querySelectorAll('input[data-k]').forEach(inp=>inp.addEventListener('change',()=>{
+    const v=parseFloat(inp.value);C[inp.dataset.k]=Number.isFinite(v)?v:DEF_C[inp.dataset.k];update()
+  }))
+  for(const k of ['fixMinMax','momentumOn','dr','drScale'])$(k).addEventListener('change',e=>{O[k]=e.target.checked;update()})
+  $('momentumMode').addEventListener('change',e=>{O.momentumMode=e.target.value;C.momentumK=MOM_K[e.target.value];update()})
+}
+function renderCoefState(){
+  $('coefGroups').querySelectorAll('input[data-k]').forEach(inp=>{
+    const k=inp.dataset.k
+    if(document.activeElement!==inp)inp.value=C[k]
+    $('l_'+k).classList.toggle('chg',C[k]!==DEF_C[k])
+  })
+  for(const k of ['fixMinMax','momentumOn','dr','drScale','costMode']){$(k).checked=O[k];$({fixMinMax:'lfix',momentumOn:'lmomOn',dr:'ldr',drScale:'ldrs',costMode:'lcost'}[k]).classList.toggle('chg',O[k]!==DEF_OPT[k])}
+  $('momentumMode').value=O.momentumMode;$('lmode').classList.toggle('chg',O.momentumMode!==DEF_OPT.momentumMode)
+}
+function changed(){
+  const c={};for(const k in C)if(C[k]!==DEF_C[k])c[k]=C[k]
+  const o={};for(const k in O)if(O[k]!==DEF_OPT[k])o[k]=O[k]
+  return {c,o}
+}
+function save(){try{localStorage.setItem(STORE,JSON.stringify({C,O}))}catch(e){}}
+
+// ---------- url hash ----------
+function writeHash(){
+  const h=show(build).join('')+'P'+pool+(O.costMode?'Q1':'')
+  history.replaceState(null,'','#'+h)
+}
+function readHash(){
+  const h=location.hash.slice(1);if(!h)return
+  const m=Object.fromEntries([...h.matchAll(/([MSHERCPQ])(\d+)/g)].map(x=>[x[1]==='P'||x[1]==='Q'?x[1]:KEY[x[1]],+x[2]]))
+  O.costMode=m.Q===1
+  if(m.P!=null)pool=Math.max(O.costMode?0:60,m.P)
+  for(const s of STATS)if(m[s.k]!=null)build[s.k]=Math.max(B(),Math.min(cap(),m[s.k]))
+  if(spent(build)>pool)pool=spent(build)
+}
+
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),1600)}
+async function copy(text,msg){try{await navigator.clipboard.writeText(text);toast(msg)}catch(e){prompt('คัดลอกข้อความนี้',text)}}
+
+function update(){render();writeHash()}
+
+buildStats();buildCoef();readHash()
+if(!location.hash){if(O.costMode)pool=poolAt(99);build=presetAt(0)}
+$('pool').addEventListener('change',e=>{pool=Math.max(O.costMode?0:60,Math.round(+e.target.value)||0);update()})
+$('level').addEventListener('change',e=>{
+  const lv=Math.max(1,Math.min(300,Math.round(+e.target.value)||1))
+  pool=poolAt(lv);build=fit(build,pool);$('level').blur();update()
+})
+$('costMode').addEventListener('change',e=>{
+  const src=B(),lv=level
+  O.costMode=e.target.checked
+  pool=poolAt(lv);build=fit(build,pool,src);update()
+})
+$('reset').addEventListener('click',()=>{build=Object.fromEntries(STATS.map(s=>[s.k,B()]));update()})
+$('pin').addEventListener('click',()=>{
+  pinned={...build}
+  const i=PRESETS.findIndex((p,j)=>{const q=presetAt(j);return STATS.every(s=>q[s.k]===build[s.k])})
+  pinnedName=i>=0?PRESETS[i][0]:show(build).join(' ')
+  update()
+})
+$('link').addEventListener('click',()=>copy(location.href,'คัดลอกลิงก์แล้ว'))
+$('copyCoef').addEventListener('click',()=>{
+  const {c,o}=changed()
+  copy(JSON.stringify({build:Object.fromEntries([...STATS.map(s=>[s.l,build[s.k]]),['pool',pool]]),options:o,changed:c},null,1),'คัดลอกค่าสูตรแล้ว')
+})
+$('resetCoef').addEventListener('click',()=>{C={...DEF_C};O={...DEF_OPT};update()})
+addEventListener('hashchange',()=>{readHash();render()})
+update()
+</script>
+</body>
+</html>

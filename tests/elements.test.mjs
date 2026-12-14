@@ -1,3 +1,6 @@
+import {blow} from './helpers.mjs'
+import {maxHP,derive} from '../src/stats.js'
+import {mitigate} from '../src/stats.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
@@ -55,9 +58,9 @@ test('main hand supplies basic damage and defense, offensive skills override the
   send('attack',m.id,{element:'dark',damage:999})
   m.cool=0
   g.step(.25)
-  assert.equal(m.max-m.hp,power(p,0)*2)
-  const original=Math.round(catalog.monsters[0].attack*1.1)+4-bonus(p,'def')
-  assert.equal(100-p.hp,Math.round(original*.5))
+  assert.equal(m.max-m.hp,blow(p,m))
+  const original=Math.round(mitigate(catalog.monsters[0].attack*1.1+4,{defPct:derive(p).defPct,def:bonus(p,'def'),pen:0}))
+  assert.equal(maxHP(p)-p.hp,Math.round(original*.5))
   send('gear',14,{equip:true})
   assert.equal(attackElement(p),'dark')
   send('gear',14,{equip:false})
@@ -67,7 +70,8 @@ test('main hand supplies basic damage and defense, offensive skills override the
 test('area damage checks each monster independently, immune hits give no credit or aggro',()=>{
   const {g,p,send}=setup('holy','dark','earth','neutral')
   send('attack',0,{skill:1})
-  assert.deepEqual(g.enemies.map(m=>m.max-m.hp),[2,0,1,2].map(k=>k*power(p,1)))
+  assert.deepEqual(g.enemies.map(m=>m.max-m.hp),g.enemies.map(m=>blow(p,m,1)))
+  assert.deepEqual(g.enemies.map(m=>blow(p,m,1)>0),[true,false,true,true])
   const dark=g.enemies[1]
   assert.equal(dark.contributors.size,0)
   assert.equal(dark.target,null)
@@ -86,7 +90,7 @@ test('0% overrides minimum damage in both directions and stops manual repeats',(
     assert.equal(m.contributors.size,0)
     m.target=p.id;m.cool=0
     g.step(.05)
-    assert.equal(p.hp,100)
+    assert.equal(p.hp,maxHP(p))
     assert.equal(p.hit,0)
     assert.equal(g.events.filter(e=>e.kind==='immune').length,2)
   }
@@ -106,18 +110,18 @@ test('Auto bypasses immune enemies or skills, and waits for a usable skill',()=>
   g.step(.5)
   start({mode:2,active:[1],all:false,targets:[0]})
   assert.equal(p.selected,0)
-  assert.equal(m.max-m.hp,power(p,1)*2)
+  assert.equal(m.max-m.hp,blow(p,m,1))
   g.step(.65)
   assert.equal(p.cd[0],0)
   // The monster can still retaliate into our immunity. Auto must not swing back for zero.
   assert.deepEqual(g.events.filter(e=>e.kind==='immune').map(e=>e.z),[p.z])
-  assert.equal(p.hp,100)
+  assert.equal(p.hp,maxHP(p))
   const second=setup('dark')
   second.send('config',null,{config:{mode:1,active:[1,5]}})
   second.send('auto',null,{on:true})
   second.g.step(.05)
   assert.equal(second.p.cd[1],0)
-  assert.equal(second.m.max-second.m.hp,power(second.p,5))
+  assert.equal(second.m.max-second.m.hp,blow(second.p,second.m,5))
 })
 
 test('SQLite v4 migration adds elements, preserves balance edits and validates new keys',t=>{

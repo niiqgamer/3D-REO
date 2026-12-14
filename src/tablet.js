@@ -1,10 +1,11 @@
-import {catalog,bonus,statNames,power,stats,jobs,attackElement} from './catalog.js'
+import {catalog,bonus,power,stats,jobs,attackElement} from './catalog.js'
 import {elements,elementScale} from './elements.js'
 import {maxHP,XP} from './game.js'
 import {currency} from './hud.js'
 import {icon,hudIcon} from './icons.js'
 import {inventory} from './inventory.js'
 import {maxSP,skillXP} from './field.js'
+import {derive,freePoints,statPoints,statKeys,statInfo,statCap,raiseCost} from './stats.js'
 import {tabletHands,skillArt,elementTag} from './gear-art.js'
 
 const $=id=>document.getElementById(id)
@@ -35,8 +36,8 @@ export function tablet({view,client,self,close,navigate}){
     $('owner').textContent=p.name
     $('level').textContent='Lv. '+p.lv
     for(const key of ['scandium','yttrium'])$(key).textContent=currency(client.wallet?.[key])
-    if($('mana'))$('mana').textContent=Math.floor(p.energy)+' / '+maxSP(p.lv)
-    if($('life'))$('life').textContent=Math.ceil(p.hp)+' / '+maxHP(p.lv)
+    if($('mana'))$('mana').textContent=Math.floor(p.energy)+' / '+maxSP(p)
+    if($('life'))$('life').textContent=Math.ceil(p.hp)+' / '+maxHP(p)
   }
   function questTarget(id){
     const p=self()
@@ -79,23 +80,52 @@ export function tablet({view,client,self,close,navigate}){
     document.querySelectorAll('.upgrade').forEach((btn,id)=>btn.onclick=()=>{send({cmd:'up',id});btn.disabled=true})
   }
   function attributes(){
-    const p=self(),a=stats(p)
+    const p=self(),a=stats(p),d=derive(p),free=freePoints(p)
     const row=(name,value)=>`<div class="line"><span>${name}</span><b>${value}</b></div>`
-    $('pageContent').innerHTML=`<details id="elementChart" ${chartOpen?'open':''}>
+    const f=(x,n=0)=>x.toFixed(n)
+    const def=bonus(p,'def')+(p.ward||0)
+    $('pageContent').innerHTML=`<div class="row statHead"><b>แต้มค่าสถานะคงเหลือ</b><strong>${free} แต้ม</strong><button class="main" id="respec" ${free===statPoints(p.lv)?'disabled':''}>รีเซ็ตฟรี</button></div>
+      <div class="taskList statList">${statKeys.map(k=>{
+        const info=statInfo[k],v=p.stats[k],cost=raiseCost(v),max=v>=statCap
+        return `<div class="line stat-${k}"><span class="statChip">${info.short}</span>
+          <div><b>${info.name} <small>${info.th}</small></b><p>${info.tip}</p></div>
+          <strong class="statValue">${v}</strong>
+          <span class="statCost">${max?'MAX':'ใช้ '+cost}</span>
+          <button class="main raise" data-key="${k}" data-n="1" ${max||free<cost?'disabled':''} aria-label="เพิ่ม ${info.name} 1">+1</button>
+          <button class="main raise" data-key="${k}" data-n="10" ${max||free<cost?'disabled':''} aria-label="เพิ่ม ${info.name} สูงสุด 10">+10</button></div>`}).join('')}</div>
+      <p>Lv. 1 มี 50 แต้ม เลเวลถัดไปได้ floor(เลเวล ÷ 5) + 6 แต้ม ค่าที่สูงขึ้นใช้แต้มต่อขั้นมากขึ้น รีเซ็ตได้ฟรีไม่จำกัดระหว่างทดลองระบบ</p>
+      <h3>ค่าสถานะย่อย</h3>
+      <div class="statGrid subStats">
+        ${row('ATK ตีใกล้ / ไกล',f(d.melee)+' / '+f(d.ranged))}${row('MATK',f(d.matkMin)+' ~ '+f(d.matkMax))}
+        ${row('HP','<span id="life"></span>')}${row('SP · Regen','<span id="mana"></span> · '+f(d.regen,1)+'/วิ')}
+        ${row('DEF % / +หน่วย',f(d.defPct,1)+'% / '+def)}${row('MDEF % / +หน่วย',f(d.mdefPct,1)+'% / 0')}
+        ${row('ASPD','+'+f(d.aspdPct,1)+'%')}${row('Hit / Flee',f(d.hit)+' / '+f(d.flee))}
+        ${row('อัตราคริ / ดาเมจคริ',f(d.critRate,1)+'% / ×'+f(d.critMult,2))}${row('Overload / ดาเมจ',f(d.overRate,1)+'% / ×'+f(d.overMult,2))}
+        ${row('เจาะ DEF / MDEF',f(d.pen,1)+'% / '+f(d.mpen,1)+'%')}${row('หลบ / แม่นยำสมบูรณ์',f(d.dodge,1)+'% / '+f(d.sure,1)+'%')}
+      </div>
+      <h3>สกิลและอุปกรณ์</h3>
+      <div class="statGrid">${row('Skill Lv. '+p.skillLevel,p.skillExp+' / '+skillXP(p.skillLevel))}${row('XP',p.xp+' / '+XP(p.lv))}
+        ${row('Star Punch',a.atk)}${row('Nova Pulse',power(p,1))}${row('ความเร็วเดิน',a.speed+'%')}${row('Skill Points',p.sp)}</div>
+      <details id="elementChart" ${chartOpen?'open':''}>
       <summary><span>ธาตุอาวุธ ${elementTag(attackElement(p))}</span><span>ตารางธาตุ</span></summary>
-      <p>อาวุธกำหนดธาตุโจมตีปกติและป้องกัน สกิลโจมตีใช้ธาตุของสกิลเอง</p>
+      <p>อาวุธกำหนดธาตุโจมตีปกติและป้องกัน สกิลโจมตีใช้ธาตุของสกิลเอง ธาตุคูณหลังสุดหลังหักเกราะและคริ</p>
       ${elementChart()}
       <p>แถวคือผู้โจมตี คอลัมน์คือผู้รับ · ×2 สองเท่า · ½ ครึ่งเดียว · ×0 ไร้ผล · – ปกติ</p>
-    </details><h3>Basic Stats</h3>
-      <div class="statGrid">${row('HP','<span id="life"></span>')}${row('SP','<span id="mana"></span>')}${row('Skill Lv. '+p.skillLevel,p.skillExp+' / '+skillXP(p.skillLevel))}${row('XP',p.xp+' / '+XP(p.lv))}
-      ${row('ATK',a.atk)}${row('DEF',a.def)}${row('SPD',a.speed+'%')}${row('Skill Points',p.sp)}</div>
-      <h3>Stats Info</h3><p>ค่าพื้นฐานรวมเลเวลและสกิล + โบนัสจากอุปกรณ์</p>
-      ${Object.entries(statNames).map(([key,label])=>{
-        const total=({atk:a.atk,def:a.def,speed:a.speed,pulse:power(p,1),heal:power(p,2)})[key]
-        const extra=bonus(p,key)
-        return row(label,(total-extra)+' + '+extra+' = '+total)
-      }).join('')}`
+    </details>`
     $('elementChart').ontoggle=e=>{chartOpen=e.target.open}
+    // The first press arms the reset; the second, within 4 seconds, sends it.
+    const respec=$('respec')
+    respec.onclick=()=>{
+      if(respec.dataset.armed){send({cmd:'respec',confirm:true});respec.disabled=true;return}
+      respec.dataset.armed='1'
+      respec.textContent='กดอีกครั้งเพื่อยืนยัน'
+      respec.classList.add('hot')
+      setTimeout(()=>{if(respec.isConnected&&!respec.disabled){delete respec.dataset.armed;respec.textContent='รีเซ็ตฟรี';respec.classList.remove('hot')}},4000)
+    }
+    document.querySelectorAll('.raise').forEach(btn=>btn.onclick=()=>{
+      send({cmd:'stat',key:btn.dataset.key,n:Number(btn.dataset.n)})
+      document.querySelectorAll('.raise').forEach(b=>{b.disabled=true})
+    })
     renderProfile()
   }
   function showTab(i){
@@ -110,7 +140,7 @@ export function tablet({view,client,self,close,navigate}){
     $('readout').scrollTop=0
     drawTab()
   }
-  const signature=p=>[...p.gear,'/',p.sp,...p.ranks,p.lv,p.xp,p.stone,p.cores,p.kills,p.research,p.owned.length,p.job,p.ward,p.boost,...Object.values(p.stock),section===2?client.state.enemies.filter(m=>m.hp).length:0].join(':')
+  const signature=p=>[...p.gear,'/',p.sp,...statKeys.map(k=>p.stats?.[k]),...p.ranks,p.lv,p.xp,p.stone,p.cores,p.kills,p.research,p.owned.length,p.job,p.ward,p.boost,...Object.values(p.stock),section===2?client.state.enemies.filter(m=>m.hp).length:0].join(':')
   function drawTab(){
     stamp=signature(self())
     bag.ring()

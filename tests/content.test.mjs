@@ -1,3 +1,4 @@
+import './helpers.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,readdirSync,unlinkSync,rmdirSync,writeFileSync,existsSync} from 'node:fs'
@@ -48,6 +49,7 @@ test('gear ownership, stat changes, Elite loot, repeatable quest cost and one-ti
   assert.deepEqual(stats(p),previous)
   const m=g.enemies.find(m=>m.species===0&&m.elite)
   p.x=m.x;p.z=m.z+.9
+  m.hp=Math.min(m.hp,40)
   g.input(p,{cmd:'attack',id:m.id})
   for(let i=0;i<200&&m.hp;i++)g.step(.05)
   assert.equal(m.hp,0)

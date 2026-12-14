@@ -1,3 +1,4 @@
+import './helpers.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createGame,savePlayer,maxHP} from '../src/game.js'
@@ -38,7 +39,7 @@ test('auto-route crosses river on bridge, turns in samples and upgrades',()=>{
   const restored=g.add(2,savePlayer(p))
   assert.equal(restored.xp,56)
   assert.equal(restored.research,1)
-  assert.equal(restored.hp,112)
+  assert.equal(restored.hp,maxHP(restored))
 })
 test('movement speed, collision, idle, recovery and death',()=>{
   const g=createGame(),p=g.add(1)
@@ -63,13 +64,14 @@ test('movement speed, collision, idle, recovery and death',()=>{
   until(g,()=>p.dead>0)
   assert.equal(p.pose,'death')
   until(g,()=>!p.dead)
-  assert.deepEqual([p.x,p.z,p.hp],[0,0,maxHP(1)])
+  assert.deepEqual([p.x,p.z,p.hp],[0,0,maxHP(p)])
 })
 test('shared PvE, contribution XP, cooldown, mob respawn',()=>{
   const g=createGame(),a=g.add(1),b=g.add(2),m=g.enemies[0]
   for(const p of [a,b]){p.x=m.x;p.z=m.z}
   g.input(a,{cmd:'attack',id:0})
   until(g,()=>m.hp<m.max)
+  m.hp=Math.min(m.hp,10)
   const remaining=m.hp
   g.input(a,{cmd:'attack',id:0})
   assert.equal(m.hp,remaining)
